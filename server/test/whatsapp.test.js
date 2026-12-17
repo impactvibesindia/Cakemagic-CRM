@@ -28,6 +28,9 @@ let mongoose;
 const events = [];
 const links = new Map();
 let hookDown = false;
+// What the stand-in answers about the order message of a website order; null is an app from before it.
+let orderAnswer = { state: 'sent', note: '', message: 'a'.repeat(24), ready: false };
+let orderNow = { state: 'sent', note: '' };
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(check, what, ms = 8000) {
@@ -103,7 +106,8 @@ before(async () => {
         if (hookDown) return void res.writeHead(500).end('{}');
         if (!ok) return void res.writeHead(401).end('{}');
         if (req.url.endsWith('/events')) events.push(JSON.parse(text));
-        res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(req.url.endsWith('/messages') ? { messages: [{ id: 'm1', text: 'Hi', from: 'customer' }] } : { ok: true }));
+        const placed = req.url.endsWith('/events') && JSON.parse(text).event === 'order.placed' && orderAnswer;
+        res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(req.url.endsWith('/messages') ? { messages: [{ id: 'm1', text: 'Hi', from: 'customer' }] } : req.url.endsWith('/order-message') ? orderNow : { ok: true, ...(placed ? { notice: placed } : {}) }));
       });
     })
     .listen(HOOK);
@@ -501,4 +505,96 @@ test('a test chat uses marked records and cleans up after itself', async () => {
   assert.equal(await db.collection('leads').countDocuments({ isDemo: true }), 0);
   assert.equal(report.orders.completed, 1);
   assert.equal(report.feedback.find((f) => f.id === 'poor').count, 1);
+});
+
+// --- The order details a customer gets after ordering on the website ---
+const site = { 'Content-Type': 'application/json', 'X-Requested-With': 'CakeMagic' };
+async function orderOnline(more = {}) {
+  const store = await fetch(`${API}/api/public/store`).then((r) => r.json());
+  const cake = store.products.find((p) => p.cake && p.variants.length);
+  const res = await fetch(`${API}/api/public/orders`, {
+    method: 'POST',
+    headers: site,
+    body: JSON.stringify({ name: 'Nila Rao', phone: '98111 22233', fulfilment: 'delivery', address: '12 Park Lane, Rajahmundry 533101', date: soon(), slot: '18:00', items: [{ productId: cake.id, variantId: cake.variants[0].id, quantity: 1, flavour: cake.cake.flavours[0] || store.store.cakeOptions.flavours.at(-1).name, cakeType: store.store.cakeOptions.types[0].name, cakeCategory: store.store.cakeOptions.categories[0].name, shape: 'heart', eggless: cake.egglessOnly, message: 'Happy Birthday Nila' }], ...more }),
+  });
+  const data = await res.json();
+  assert.equal(res.status, 201, JSON.stringify(data));
+  return { order: data.order };
+}
+const placedEvents = () => events.filter((e) => e.event === 'order.placed');
+const saved = (orderNo) => db.collection('orders').findOne({ orderNo });
+
+test('a website order goes to its customer on WhatsApp with every detail and the link', async () => {
+  await staff('PATCH', '/settings', { website: { accountsEnabled: false }, bot: { websiteUrl: 'https://shop.example/' } });
+  const before = placedEvents().length;
+  const shop = () => fetch(`${API}/api/public/store`).then((r) => r.json());
+  assert.equal((await shop()).store.orderOnWhatsapp, false, 'the checkout promises nothing before WhatsApp approved the message');
+  orderAnswer = { ...orderAnswer, ready: true };
+  const { order } = await orderOnline();
+  assert.equal(order.whatsapp, 'waiting');
+  const event = await until(() => placedEvents()[before], 'the order message');
+  // The customer typed ten digits; WhatsApp needs the country code.
+  assert.equal(event.phone, '919811122233');
+  const d = event.data;
+  assert.equal(d.order_id, order.orderNo);
+  assert.equal(d.link, `https://shop.example/order/${order.orderNo}?phone=9811122233`);
+  assert.equal(d.link_end, `${order.orderNo}?phone=9811122233`);
+  assert.ok(order.items[0].flavour && order.items[0].cakeType);
+  for (const part of [order.items[0].name, order.items[0].flavour, order.items[0].cakeType, 'Heart shape', 'Happy Birthday Nila']) {
+    assert.ok(d.text.includes(part), `the message has ${part}: ${d.text}`);
+    assert.ok(d.items.includes(part), `the short one has ${part}: ${d.items}`);
+  }
+  assert.match(d.text, /Home delivery to 12 Park Lane/);
+  assert.match(d.text, /6:00 PM/);
+  assert.match(d.text, /Payment: ₹[\d,.]+ to pay on delivery/);
+  assert.ok(d.text.length <= 1024);
+  for (const name of ['customer_name', 'items', 'when', 'place', 'total', 'payment']) assert.ok(d[name] && !/\n|\t| {4}/.test(d[name]), `${name} is one line: ${d[name]}`);
+  await until(async () => (await saved(order.orderNo)).whatsapp.state === 'sent', 'the state on the order');
+  // The link in the message opens the order, and the checkout may now say what happens.
+  const seen = await fetch(`${API}/api/public/orders/${order.orderNo}?phone=9811122233`).then((r) => r.json());
+  assert.equal(seen.order.whatsapp, 'sent');
+  assert.equal((await shop()).store.orderOnWhatsapp, true);
+  // Read later on: noticed when the team opens the order.
+  orderNow = { state: 'read', note: '' };
+  const id = String((await saved(order.orderNo))._id);
+  assert.equal((await staff('GET', `/orders/${id}/whatsapp`)).whatsapp.state, 'read');
+});
+
+test('a message that cannot go is shown with its reason and can be sent again', async () => {
+  orderAnswer = { state: 'not_sent', note: 'This number cannot get WhatsApp messages.', message: '', ready: true };
+  const { order } = await orderOnline({ fulfilment: 'pickup', phone: '+91 98111 22244' });
+  await until(async () => (await saved(order.orderNo)).whatsapp.state === 'not_sent', 'the failure on the order');
+  const doc = await saved(order.orderNo);
+  assert.equal(doc.whatsapp.note, 'This number cannot get WhatsApp messages.');
+  assert.equal(doc.status, 'placed', 'the order itself is fine');
+  assert.equal(placedEvents().at(-1).phone, '919811122244');
+  assert.match(placedEvents().at(-1).data.text, /Pickup from our shop[\s\S]*to pay at pickup/);
+  orderAnswer = { state: 'sent', note: '', message: 'b'.repeat(24), ready: true };
+  await staff('POST', `/orders/${doc._id}/whatsapp`);
+  await until(async () => (await saved(order.orderNo)).whatsapp.state === 'sent', 'the second try');
+});
+
+test('WhatsApp being away never stops an order, and the message follows later', async () => {
+  hookDown = true;
+  const { order } = await orderOnline({ phone: '9811122255' });
+  await until(async () => (await db.collection('outboxes').findOne({ event: 'order.placed', status: 'pending', attempts: { $gte: 1 } })), 'the first try');
+  assert.equal((await saved(order.orderNo)).whatsapp.state, 'waiting');
+  hookDown = false;
+  await db.collection('outboxes').updateMany({ status: 'pending' }, { $set: { nextAt: new Date() } });
+  await staff('POST', '/settings/bot-retry');
+  await until(async () => (await saved(order.orderNo)).whatsapp.state === 'sent', 'the message after the outage', 20000);
+  // An older WhatsApp app answers nothing about it: said plainly, not called sent.
+  orderAnswer = null;
+  const old = (await orderOnline({ phone: '9811122266' })).order;
+  await until(async () => (await saved(old.orderNo)).whatsapp.state === 'not_sent', 'the old app');
+  assert.match((await saved(old.orderNo)).whatsapp.note, /has to be updated/);
+  // Switched off in Settings: orders come in as always and nothing is sent.
+  await staff('PATCH', '/settings', { bot: { orderMessages: false } });
+  const count = placedEvents().length;
+  const quiet = (await orderOnline({ phone: '9811122277' })).order;
+  await sleep(400);
+  assert.equal(quiet.whatsapp, '');
+  assert.equal(placedEvents().length, count);
+  const refused = await staff('POST', `/orders/${(await saved(quiet.orderNo))._id}/whatsapp`, undefined, { expect: 409 });
+  assert.match(refused.error, /Settings/);
 });

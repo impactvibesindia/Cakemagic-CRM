@@ -68,6 +68,7 @@ function botInput(settings, b) {
   }
   put('morningUntil', textValue(b.morningUntil) || undefined);
   put('offerText', textValue(b.offerText));
+  if (b.orderMessages !== undefined) put('orderMessages', Boolean(b.orderMessages));
   if (b.stageStatus && typeof b.stageStatus === 'object') {
     const map = {};
     for (const [stage, status] of Object.entries(b.stageStatus)) {

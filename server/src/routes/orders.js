@@ -5,12 +5,14 @@ import { assertId, httpError, phoneKey, searchRegex } from '../lib/http.js';
 import { compact, dateValue, idValue, numberValue, oneOf, textValue } from '../lib/input.js';
 import { followStatus, orderAction, productionPanel } from '../lib/orderFlow.js';
 import { requestPayment } from '../lib/payments.js';
+import { checkOrderMessage, orderMessagesOn, tellCustomer } from '../lib/orderMessage.js';
 import { reachLead, reachOrder } from '../lib/progress.js';
 import { requireAdmin } from '../middleware/auth.js';
 import { nextOrderNo } from '../models/Counter.js';
 import { Customer } from '../models/Customer.js';
 import { Lead } from '../models/Lead.js';
 import { Order } from '../models/Order.js';
+import { ensureSettings } from '../models/Setting.js';
 
 const router = Router();
 
@@ -284,6 +286,24 @@ router.post('/:id/action', async (req, res) => {
   res.json({ order: await orderAction(req.params.id, String(req.body?.action || ''), { user: req.user, body: req.body || {} }) });
 });
 // A payment link or the UPI details for what is still due.
+// The order details on the customer's WhatsApp: how the message is doing, and sending it (again).
+router.get('/:id/whatsapp', async (req, res) => {
+  const order = await Order.findById(assertId(req.params.id, 'order')).select('whatsapp').lean();
+  if (!order) throw httpError(404, 'That order was not found.');
+  res.json({ whatsapp: (await checkOrderMessage(order).catch(() => order.whatsapp)) || null });
+});
+
+router.post('/:id/whatsapp', async (req, res) => {
+  const order = await Order.findById(assertId(req.params.id, 'order'));
+  if (!order) throw httpError(404, 'That order was not found.');
+  if (order.status === 'cancelled') throw httpError(409, 'This order was cancelled.');
+  if (!order.phone) throw httpError(409, 'This order has no phone number.');
+  if (order.whatsapp?.state === 'waiting' && Date.now() - order.whatsapp.at < 60000) throw httpError(409, 'The message is on its way. Give it a minute.');
+  if (!orderMessagesOn(await ensureSettings())) throw httpError(409, 'Order messages are off, or WhatsApp is not connected. Look in Settings, WhatsApp bot.');
+  if (!(await tellCustomer(order))) throw httpError(502, 'The message could not be sent. Please try again.');
+  res.json({ ok: true });
+});
+
 router.post('/:id/payment-request', async (req, res) => {
   const order = await Order.findById(assertId(req.params.id, 'order'));
   if (!order) throw httpError(404, 'That order was not found.');

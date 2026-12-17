@@ -4,6 +4,7 @@ import { LEAD_SOURCES, OCCASIONS } from '../constants.js';
 import { httpError, phoneKey } from '../lib/http.js';
 import { textValue } from '../lib/input.js';
 import { gatewayReady, requestPayment } from '../lib/payments.js';
+import { orderMessagesOn, tellCustomer } from '../lib/orderMessage.js';
 import { reachLead } from '../lib/progress.js';
 import { ingestLead } from '../lib/leadIntake.js';
 import { createLimiter } from '../lib/rateLimit.js';
@@ -120,6 +121,8 @@ function storeView(settings) {
     whatsappUrl: w.whatsappUrl || '',
     instagramUrl: w.instagramUrl || '',
     facebookUrl: w.facebookUrl || '',
+    // Said at the checkout only when it is really going to happen.
+    orderOnWhatsapp: orderMessagesOn(settings) && Boolean(settings.bot.orderMessagesReady),
     slots: SLOTS,
   };
 }
@@ -376,6 +379,9 @@ router.post('/orders', async (req, res) => {
       status: 'placed',
       statusHistory: [{ status: 'placed', byName: 'Website' }],
     });
+
+    // First the order details, then Vera's payment step when the order came through her link.
+    if (await tellCustomer(order)) order.whatsapp = { state: 'waiting' };
 
     if (lead) {
       await reachLead(lead._id, ['website_opened', 'website_cart', 'website_checkout'], {

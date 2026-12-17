@@ -114,6 +114,13 @@ const orderSchema = new mongoose.Schema(
     voiceNotes: [{ file: { type: ObjectId, ref: 'MediaFile' }, at: { type: Date, default: Date.now }, byName: String, _id: false }],
     feedback: { rating: { type: String, enum: Object.keys(RATINGS) }, comment: { type: String, maxlength: 1000 }, at: Date },
     milestones: { type: mongoose.Schema.Types.Mixed, default: {} },
+    // The order details sent to the customer on WhatsApp after a website order, and how that went.
+    whatsapp: {
+      state: { type: String, enum: ['waiting', 'sent', 'delivered', 'read', 'not_sent'] },
+      at: Date,
+      note: { type: String, maxlength: 300 },
+      message: { type: String, maxlength: 40 },
+    },
   },
   { timestamps: true, minimize: false }
 );

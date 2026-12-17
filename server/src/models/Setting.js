@@ -84,6 +84,9 @@ const settingSchema = new mongoose.Schema(
       prepHours: { type: Number, min: 0, max: 240, default: 6 },
       morningUntil: { type: String, match: [/^([01]\d|2[0-3]):[0-5]\d$/, 'The time looks like 12:00.'], default: '12:00' },
       offerText: { type: String, trim: true, maxlength: 300 },
+      // Website orders go to the customer's WhatsApp. "Ready" once WhatsApp approved that message.
+      orderMessages: { type: Boolean, default: true },
+      orderMessagesReady: { type: Boolean, default: false },
       reminderDaysBefore: { type: Number, min: 0, max: 60, default: 7 },
       // Days after the last order before a "we miss you" offer; 0 switches it off.
       repeatAfterDays: { type: Number, min: 0, max: 720, default: 60 },

@@ -77,7 +77,7 @@ function Connection() {
             {bot.lastSeenAt ? `, last active ${timeAgo(bot.lastSeenAt)}` : ''}.
           </p>
         ) : (
-          <p className="muted small">In the WhatsApp platform, open Automation, Chatbot Builder, CakeMagic CRM. Paste the address and the key there.</p>
+          <p className="muted small">In the WhatsApp app, open Bot Studio and press CakeMagic CRM. Paste the address and the key there.</p>
         )}
         <Field label="Address of this CRM" hint="The https address your team opens the CRM on">
           <div className="inline-field">
@@ -117,6 +117,35 @@ function Connection() {
         {bot.lastError && <p className="muted small">Last problem: {bot.lastError}</p>}
         <ErrorNote error={error} />
       </div>
+    </Card>
+  );
+}
+
+// The order a customer places on the website, sent to their WhatsApp.
+function WebsiteOrders() {
+  const { settings } = useApp();
+  const { busy, error, save } = useSave();
+  const bot = settings.bot || {};
+  const on = bot.orderMessages !== false;
+  const todo = !bot.connectedAt
+    ? 'Connect WhatsApp above first.'
+    : !bot.websiteUrl
+      ? 'Add your website link under “Links and reminders” first.'
+      : !bot.orderMessagesReady
+        ? 'WhatsApp has to approve this message once. In the WhatsApp app, open Bot Studio, press CakeMagic CRM, go to number 4 and press Send for approval. Until then, only customers who wrote to you in the last 24 hours get it.'
+        : '';
+  return (
+    <Card
+      title="Order details on WhatsApp"
+      subtitle="After a website order, the customer gets the cake, date, price and a link to the order."
+      action={<Toggle checked={on} label={on ? 'On' : 'Off'} onChange={(v) => !busy && save({ bot: { orderMessages: v } }, v ? 'Website orders are sent to customers' : 'Website orders are no longer sent')} />}
+    >
+      {on && todo ? (
+        <p className="work-alert">{todo}</p>
+      ) : (
+        <p className="muted small">{on ? 'Ready. Open an order to see whether its message arrived.' : 'Customers get no message when they order on the website.'}</p>
+      )}
+      <ErrorNote error={error} />
     </Card>
   );
 }
@@ -299,6 +328,7 @@ export function WhatsappSettings() {
     <div className="settings-grid">
       <div className="stack-gap">
         <Connection />
+        <WebsiteOrders />
         <StageMap />
         <Festival />
       </div>

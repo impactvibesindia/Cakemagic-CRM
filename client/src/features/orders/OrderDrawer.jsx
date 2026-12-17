@@ -7,6 +7,7 @@ import { useApp } from '../../lib/appContext.js';
 import { nextOrderStatus, nextStepAction, OCCASIONS, ORDER_STATUS, orderFlow, orderStepLabel, PAYMENT_METHODS, SOURCES } from '../../lib/constants.js';
 import { dueLabel, formatDate, formatTime, itemSpecs, itemSummary, telLink, timeAgo, whatsappLink } from '../../lib/format.js';
 import { useData } from '../../lib/hooks.js';
+import { OrderMessage } from './OrderMessage.jsx';
 import { AskBalance, OrderExtras, ProductionPanel, StageHistory } from './OrderWork.jsx';
 
 function statusMessage(order, bakeryName) {
@@ -297,6 +298,8 @@ export default function OrderDrawer({ id }) {
             </LinkButton>
           )}
         </div>
+
+        <OrderMessage order={order} />
 
         <section className="order-items">
           {order.items.map((item) => (

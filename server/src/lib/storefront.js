@@ -174,6 +174,7 @@ export function publicOrder(order) {
     total: order.total,
     amountPaid: order.amountPaid,
     paymentStatus: order.paymentStatus,
+    whatsapp: order.whatsapp?.state || '',
     statusHistory: (order.statusHistory || []).map((s) => ({ status: s.status, at: s.at })),
   };
 }

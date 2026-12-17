@@ -45,6 +45,13 @@ export function phoneKey(phone) {
   return digits.length >= 6 ? digits.slice(-10) : undefined;
 }
 
+// The number with its country code, as WhatsApp needs it: 98765 43210 and 098765 43210 are 919876543210.
+export function fullPhone(phone, countryCode = '91') {
+  const said = String(phone || '').trim();
+  const digits = said.replace(/\D/g, '').replace(/^0+/, '');
+  return said.startsWith('+') || digits.length > 10 || digits.length < 6 ? digits : `${countryCode}${digits}`;
+}
+
 export function toDate(value) {
   if (value === null || value === '') return null;
   if (value === undefined) return undefined;

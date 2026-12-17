@@ -49,6 +49,7 @@ async function info(settings) {
     jobs: JOBS,
     assignment: settings.bot?.assignment || 'round_robin',
     stores: stores.map((s) => s.name),
+    website: settings.bot?.websiteUrl || '',
     // What still has to be filled in before customers get complete answers.
     missing: [
       !settings.bot?.websiteUrl && 'Website link',
