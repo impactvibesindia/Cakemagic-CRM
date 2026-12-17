@@ -3,6 +3,7 @@ import { httpError } from '../lib/http.js';
 import { compact, idValue, numberValue, oneOf, textValue } from '../lib/input.js';
 import { graph } from '../lib/metaGraph.js';
 import { randomKey } from '../lib/security.js';
+import { cleanOptions } from '../lib/cakeOptionsInput.js';
 import { requireAdmin } from '../middleware/auth.js';
 import { LEAD_STAGES, LEAD_STATUSES } from '../constants.js';
 import { startFestival } from '../lib/retention.js';
@@ -142,6 +143,7 @@ router.patch('/', requireAdmin, async (req, res) => {
       else patch[key] = value;
     }
     for (const [key, value] of Object.entries(patch)) settings.set(`website.${key}`, value);
+    if (w.cakeOptions !== undefined) settings.set('website.cakeOptions', cleanOptions(w.cakeOptions));
   }
   await settings.save();
   if (body.pay || body.payKeySecret !== undefined || body.payWebhookSecret !== undefined) void audit('settings.payments', { by: req.user._id, byName: req.user.name });

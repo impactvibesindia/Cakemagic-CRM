@@ -165,7 +165,8 @@ export const SHAPES = {
   heart: 'Heart',
   rectangle: 'Rectangle',
   tiered: 'Tiered',
-  number: 'Number / letter',
+  number: 'Number',
+  alphabet: 'Alphabet',
   custom: 'Custom shape',
 };
 

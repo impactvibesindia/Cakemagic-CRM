@@ -24,6 +24,10 @@ function itemsInput(items) {
       flavour: textValue(item.flavour),
       weightKg: numberValue(item.weightKg, 'Weight', { max: 100 }) ?? undefined,
       shape: oneOf(item.shape || 'round', CAKE_SHAPES, 'Shape'),
+      shapeNote: textValue(item.shapeNote),
+      cakeType: textValue(item.cakeType),
+      cakeCategory: textValue(item.cakeCategory),
+      designNote: textValue(item.designNote),
       tiers: numberValue(item.tiers, 'Tiers', { min: 1, max: 6 }) ?? undefined,
       eggless: Boolean(item.eggless),
       quantity: numberValue(item.quantity ?? 1, 'Quantity', { min: 1, max: 1000 }),
@@ -111,6 +115,8 @@ router.get('/', async (req, res) => {
       { phone: rx },
       { 'items.name': rx },
       { 'items.flavour': rx },
+      { 'items.cakeType': rx },
+      { 'items.cakeCategory': rx },
       { 'items.messageOnCake': rx },
     ];
   }

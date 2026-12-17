@@ -8,6 +8,7 @@ import { Store } from '../models/Store.js';
 import { User } from '../models/User.js';
 import { stageOf } from './orderFlow.js';
 import { quoteText, rupees } from './quotes.js';
+import { shapeText } from './storefront.js';
 import { activeStores, clock, mapsLink, niceDate, niceTime, storeHours } from './slots.js';
 
 // One picture of a lead, its quotation, payment and order, as plain values the WhatsApp workflow can
@@ -18,7 +19,7 @@ export const occasionLabel = (lead) => lead.occasionText || OCCASION_LABELS[lead
 export const cakeLine = (order) =>
   order.items
     .map((i) => {
-      const details = [i.flavour, i.weightKg ? `${i.weightKg} kg` : '', i.eggless ? 'eggless' : ''].filter(Boolean).join(', ');
+      const details = [i.flavour, i.weightKg ? `${i.weightKg} kg` : '', i.eggless ? 'eggless' : '', i.cakeType, i.cakeCategory === 'Regular Cakes' ? '' : i.cakeCategory, shapeText(i)].filter(Boolean).join(', ');
       return `${i.quantity > 1 ? `${i.quantity} × ` : ''}${i.name}${details ? ` (${details})` : ''}`;
     })
     .join('; ');

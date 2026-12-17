@@ -16,6 +16,7 @@ import {
   Segmented,
   Toggle,
 } from '../components/ui.jsx';
+import CakeOptions from '../features/products/CakeOptions.jsx';
 import ProductForm from '../features/products/ProductForm.jsx';
 import { api } from '../lib/api.js';
 import { useApp } from '../lib/appContext.js';
@@ -27,6 +28,7 @@ import { priceText } from './Menu.jsx';
 const TABS = [
   { value: 'products', label: 'Products', icon: 'cake' },
   { value: 'types', label: 'Product types', icon: 'layers' },
+  { value: 'options', label: 'Cake options', icon: 'list' },
   { value: 'offers', label: 'Offers', icon: 'tag' },
   { value: 'store', label: 'Storefront', icon: 'store' },
   { value: 'accounts', label: 'Customer logins', icon: 'users' },
@@ -974,7 +976,7 @@ function StoreTab() {
 export default function Website() {
   const { isAdmin, products, settings } = useApp();
   const [tab, setTab] = useLocalChoice('cm_website_tab', 'products');
-  const Tab = { products: ProductsTab, types: TypesTab, offers: OffersTab, store: StoreTab, accounts: AccountsTab }[tab] || ProductsTab;
+  const Tab = { products: ProductsTab, types: TypesTab, options: CakeOptions, offers: OffersTab, store: StoreTab, accounts: AccountsTab }[tab] || ProductsTab;
 
   if (!isAdmin) {
     return (
@@ -995,7 +997,8 @@ export default function Website() {
       >
         <Segmented value={tab} onChange={setTab} options={TABS} />
       </PageHeader>
-      <Tab />
+      {/* These two fill their boxes from the saved settings once, so wait until those are here. */}
+      {['options', 'store'].includes(tab) && !settings.website ? <Loading /> : <Tab />}
     </div>
   );
 }

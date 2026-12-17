@@ -1,5 +1,7 @@
 // Prices, coupons and delivery for website orders. Every number on a website order is
 // worked out here from the menu, never taken from the browser.
+import { CAKE_SHAPES } from '../constants.js';
+import { ABOVE_KG, MAX_KG, cakeInfo, cakePrice, checkChoices, extraPerKg, kgLabel, sizeAt, weightAllowed } from './cakeOptions.js';
 import { httpError } from './http.js';
 
 const round = (n) => Math.round((Number(n) || 0) * 100) / 100;
@@ -19,10 +21,8 @@ export function lineName(productName, label, weightKg) {
   return `${productName} · ${label}`;
 }
 
-export const kgLabel = (kg) => (kg < 1 ? `${Math.round(kg * 1000)} g` : `${kg} kg`);
-
-// What the website may see of a menu item.
-export function publicProduct(p) {
+// What the website may see of a menu item. `cake` is what to ask for it, and its price at each weight.
+export function publicProduct(p, options) {
   return {
     id: String(p._id),
     name: p.name,
@@ -47,6 +47,7 @@ export function publicProduct(p) {
     tags: p.tags || [],
     bestseller: Boolean(p.bestseller),
     sortOrder: p.sortOrder || 0,
+    cake: cakeInfo(p, options),
   };
 }
 
@@ -92,6 +93,38 @@ export function priceLine(product, { variantId, weightKg, eggless } = {}) {
   return { unitPrice: round(product.price + extraPerUnit), label: '' };
 }
 
+// A cart line: what was picked, checked against the bakery's lists, and what one of it costs.
+export function readLine(product, item, options, lists) {
+  const eggless = Boolean(item.eggless) || product.egglessOnly;
+  const cake = cakeInfo(product, options);
+  if (!cake) {
+    const flavour = String(item.flavour ?? '').trim().slice(0, 60);
+    return { eggless, flavour: product.flavours?.includes(flavour) ? flavour : undefined, ...priceLine(product, { variantId: item.variantId, weightKg: item.weightKg, eggless }) };
+  }
+  const choices = checkChoices(product, cake, lists, item, (message) => {
+    throw httpError(400, message);
+  });
+  if (cake.weights.length && item.weightKg) {
+    if (eggless && !product.egglessAvailable) throw httpError(400, `${product.name} is not made eggless.`);
+    const kg = Number(item.weightKg);
+    if (!weightAllowed(cake, kg)) {
+      throw httpError(400, kg > MAX_KG ? `For a ${product.name} above ${MAX_KG} kg, please call us.` : `${product.name} is not made in ${kg > 0 && kg <= ABOVE_KG ? kgLabel(kg) : 'that weight'}. Please pick another weight.`);
+    }
+    return { eggless, ...choices, unitPrice: cakePrice(cake, lists, { ...choices, weightKg: kg, eggless }), label: sizeAt(cake, kg)?.label || kgLabel(kg), weightKg: kg };
+  }
+  // Orders that name a size of the menu instead of a weight.
+  const priced = priceLine(product, { variantId: item.variantId, weightKg: item.weightKg, eggless });
+  return { eggless, ...choices, ...priced, unitPrice: round(priced.unitPrice + extraPerKg(cake, lists, choices) * (priced.weightKg || 1)) };
+}
+
+const SHAPE_LABELS = { round: 'Round', square: 'Square', heart: 'Heart', rectangle: 'Rectangle', tiered: 'Tiered', number: 'Number', alphabet: 'Alphabet', custom: 'Custom shape' };
+
+// Every order has a shape, round when nobody said; it is only worth telling when it was picked.
+export function shapeText(item) {
+  if (!CAKE_SHAPES.includes(item.shape) || (item.shape === 'round' && !item.cakeType && !item.cakeCategory)) return '';
+  return `${SHAPE_LABELS[item.shape]}${item.shapeNote ? ` (${item.shapeNote})` : ''}`;
+}
+
 // How much a coupon takes off. Returns { discount, freeDelivery } or throws a 400 with the reason.
 export function applyOffer(offer, subtotal, currency = '₹') {
   if (!offer || !offerIsLive(offer)) throw httpError(400, 'That coupon is not valid right now.');
@@ -122,7 +155,19 @@ export function publicOrder(order) {
     createdAt: order.createdAt,
     customerName: order.customerName,
     address: order.address || '',
-    items: order.items.map((i) => ({ name: i.name, quantity: i.quantity, unitPrice: i.unitPrice, eggless: i.eggless, messageOnCake: i.messageOnCake || '' })),
+    items: order.items.map((i) => ({
+      name: i.name,
+      quantity: i.quantity,
+      unitPrice: i.unitPrice,
+      flavour: i.flavour || '',
+      weightKg: i.weightKg || null,
+      eggless: i.eggless,
+      cakeType: i.cakeType || '',
+      cakeCategory: i.cakeCategory || '',
+      shape: shapeText(i),
+      designNote: i.designNote || '',
+      messageOnCake: i.messageOnCake || '',
+    })),
     subtotal: order.subtotal,
     discount: order.discount,
     deliveryCharge: order.deliveryCharge,

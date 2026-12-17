@@ -1,3 +1,6 @@
+import { kgLabel } from './cakeOptions.js';
+import { SHAPES } from './constants.js';
+
 const DAY = 24 * 60 * 60 * 1000;
 
 export function money(value, currency = '₹') {
@@ -135,9 +138,27 @@ export function telLink(phone) {
 
 export function itemSummary(item) {
   const bits = [];
-  if (item.weightKg) bits.push(`${item.weightKg} kg`);
-  if (item.quantity > 1) bits.push(`× ${item.quantity}`);
-  return `${item.name}${bits.length ? ` (${bits.join(' ')})` : ''}`;
+  if (item.weightKg) bits.push(kgLabel(item.weightKg));
+  // "Butterscotch (500 g)" already says the flavour.
+  if (item.flavour && !item.name.toLowerCase().includes(item.flavour.toLowerCase())) bits.push(item.flavour);
+  if (item.eggless) bits.push('eggless');
+  return `${item.name}${bits.length ? ` (${bits.join(', ')})` : ''}${item.quantity > 1 ? ` × ${item.quantity}` : ''}`;
+}
+
+/** Everything that was picked for a cake, as [name, value] pairs: for the order page and the kitchen ticket. */
+export function itemSpecs(item) {
+  const shape = `${SHAPES[item.shape] || ''}${item.shapeNote ? `: ${item.shapeNote}` : ''}`;
+  // Small sweets are saved with the usual round shape too; it says nothing about them.
+  const cake = Boolean(item.weightKg || item.flavour || item.cakeType || item.cakeCategory);
+  return [
+    ['Flavour', item.flavour],
+    ['Weight', item.weightKg ? kgLabel(item.weightKg) : ''],
+    ['Egg or eggless', item.eggless ? 'Eggless' : cake ? 'With egg' : ''],
+    ['Cake type', item.cakeType],
+    ['Category', item.cakeCategory],
+    ['Shape', cake || item.shape !== 'round' ? shape : ''],
+    ['Tiers', item.tiers > 1 ? String(item.tiers) : ''],
+  ].filter(([, value]) => value);
 }
 
 export function pluralize(count, word, plural = `${word}s`) {

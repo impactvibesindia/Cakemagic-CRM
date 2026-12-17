@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Thumb } from '../../components/Brand.jsx';
 import { Icon } from '../../components/Icon.jsx';
 import { Button, ErrorNote, Field, IconButton, Modal, Segmented, Toggle } from '../../components/ui.jsx';
 import { api } from '../../lib/api.js';
 import { useApp } from '../../lib/appContext.js';
+import { SHAPE_DETAILS, cakeInfo, cakePrice, designHint, readOptions, shopOptions } from '../../lib/cakeOptions.js';
 import { OCCASIONS, PAYMENT_METHODS, SHAPES, SOURCE_KEYS, SOURCES } from '../../lib/constants.js';
 import { addDays, combineLocal, localDateInput, localTimeInput } from '../../lib/format.js';
 import { useFlavourOptions } from '../leads/LeadForm.jsx';
@@ -21,6 +22,10 @@ function blankItem() {
     flavour: '',
     weightKg: 1,
     shape: 'round',
+    shapeNote: '',
+    cakeType: '',
+    cakeCategory: '',
+    designNote: '',
     tiers: 1,
     eggless: false,
     quantity: 1,
@@ -48,8 +53,12 @@ function fromItem(item) {
 const nameWithSize = (product, size) =>
   size.weightKg && /^\s*[\d.,½]+\s*(g|gm|gms|grams?|kg|kgs?)\s*$/i.test(size.label) ? product.name : `${product.name} · ${size.label}`;
 
+// The size on the menu, or nothing when the cake has a weight the menu does not list.
 function sizeOf(item, product) {
   const sizes = product?.variants || [];
+  if (item.variantId === 'other') return undefined;
+  const weighed = sizes.length > 0 && sizes.every((v) => v.weightKg);
+  if (weighed && Number(item.weightKg) && !sizes.some((v) => v.weightKg === Number(item.weightKg))) return undefined;
   return (
     sizes.find((v) => v._id === item.variantId) ||
     // Saved orders do not keep the size id; the size is the end of the cake name ("Design1 · 1.5 kg").
@@ -59,8 +68,11 @@ function sizeOf(item, product) {
   );
 }
 
-function priceFor(item, product) {
+function priceFor(item, product, options) {
   if (!product) return item.unitPrice;
+  // The same price the website asks for this weight and these choices.
+  const cake = cakeInfo(product, options);
+  if (cake?.weights.length && Number(item.weightKg) > 0) return Math.round(cakePrice(cake, shopOptions(options), item));
   const kg = Number(item.weightKg) || 0;
   const extra = item.eggless && !product.egglessOnly ? product.egglessExtra || 0 : 0;
   const size = sizeOf(item, product);
@@ -69,12 +81,19 @@ function priceFor(item, product) {
   return product.price + extra;
 }
 
-function ItemEditor({ item, index, products, flavours, onChange, onRemove, canRemove, money }) {
+// A saved choice stays in the list even when it has been switched off since.
+const withCurrent = (list, value) => (value && !list.includes(value) ? [value, ...list] : list);
+
+function ItemEditor({ item, index, products, flavours, options, onChange, onRemove, canRemove, money }) {
   const product = products.find((p) => p._id === item.product);
+  const cake = product && cakeInfo(product, options);
+  const lists = shopOptions(options);
+  const size = sizeOf(item, product);
+  const ask = SHAPE_DETAILS[item.shape];
 
   const update = (patch) => {
     const next = { ...item, ...patch };
-    if (!next.priceTouched && product) next.unitPrice = priceFor(next, product);
+    if (!next.priceTouched && product) next.unitPrice = priceFor(next, product, options);
     onChange(next);
   };
 
@@ -91,7 +110,7 @@ function ItemEditor({ item, index, products, flavours, onChange, onRemove, canRe
       flavour: p.flavours?.[0] || item.flavour,
       tiers: p.look?.tiers || 1,
       shape: (p.look?.tiers || 1) > 1 ? 'tiered' : item.shape,
-      weightKg: p.unit === 'kg' ? Math.max(p.minWeightKg || 0.5, Number(item.weightKg) || 1) : '',
+      weightKg: p.unit === 'kg' ? Math.max(p.minWeightKg || 0.5, Number(item.weightKg) || 1) : cakeInfo(p, options)?.weights[0] ?? '',
       eggless: p.egglessOnly ? true : p.egglessAvailable ? item.eggless : false,
       priceTouched: false,
       variantId: p.variants?.[0]?._id,
@@ -101,7 +120,7 @@ function ItemEditor({ item, index, products, flavours, onChange, onRemove, canRe
       next.name = nameWithSize(p, size);
       next.weightKg = size.weightKg ?? '';
     }
-    next.unitPrice = priceFor(next, p);
+    next.unitPrice = priceFor(next, p, options);
     onChange(next);
   };
 
@@ -134,10 +153,11 @@ function ItemEditor({ item, index, products, flavours, onChange, onRemove, canRe
           {product?.variants?.length > 0 && (
             <Field label="Size">
               <select
-                value={sizeOf(item, product)?._id || ''}
+                value={size?._id || 'other'}
                 onChange={(e) => {
-                  const size = product.variants.find((v) => v._id === e.target.value);
-                  update({ variantId: size._id, name: nameWithSize(product, size), weightKg: size.weightKg ?? '' });
+                  const picked = product.variants.find((v) => v._id === e.target.value);
+                  if (picked) update({ variantId: picked._id, name: nameWithSize(product, picked), weightKg: picked.weightKg ?? '' });
+                  else update({ variantId: 'other', name: product.name });
                 }}
               >
                 {product.variants.map((v) => (
@@ -145,20 +165,42 @@ function ItemEditor({ item, index, products, flavours, onChange, onRemove, canRe
                     {v.label}
                   </option>
                 ))}
+                {(cake?.weights.length > 0 || !size) && <option value="other">Other weight</option>}
               </select>
             </Field>
           )}
-          {(!product || (product.unit === 'kg' && !product.variants?.length)) && (
+          {(!product || !size) && (!product || product.unit === 'kg' || cake?.weights.length > 0) && (
             <Field label="Weight (kg)">
-              <input type="number" min="0" step="0.25" value={item.weightKg} onChange={(e) => update({ weightKg: e.target.value })} />
+              <input type="number" min="0" step="any" value={item.weightKg} onChange={(e) => update({ weightKg: e.target.value })} />
             </Field>
           )}
           <Field label="Shape">
-            <select value={item.shape} onChange={(e) => update({ shape: e.target.value })}>
+            <select value={item.shape} onChange={(e) => update({ shape: e.target.value, shapeNote: '' })}>
               {Object.entries(SHAPES).map(([key, label]) => (
                 <option key={key} value={key}>
                   {label}
                 </option>
+              ))}
+            </select>
+          </Field>
+          {ask && (
+            <Field label={ask.label}>
+              <input value={item.shapeNote} onChange={(e) => update({ shapeNote: e.target.value })} maxLength={ask.max} placeholder={ask.placeholder} />
+            </Field>
+          )}
+          <Field label="Cake type">
+            <select value={item.cakeType} onChange={(e) => update({ cakeType: e.target.value })}>
+              <option value="">Not set</option>
+              {withCurrent(lists.types.map((t) => t.name), item.cakeType).map((name) => (
+                <option key={name}>{name}</option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Cake category">
+            <select value={item.cakeCategory} onChange={(e) => update({ cakeCategory: e.target.value })}>
+              <option value="">Not set</option>
+              {withCurrent(lists.categories.map((c) => c.name), item.cakeCategory).map((name) => (
+                <option key={name}>{name}</option>
               ))}
             </select>
           </Field>
@@ -172,7 +214,7 @@ function ItemEditor({ item, index, products, flavours, onChange, onRemove, canRe
             <input
               type="number"
               min="0"
-              step="10"
+              step="any"
               value={item.unitPrice}
               onChange={(e) => onChange({ ...item, unitPrice: e.target.value, priceTouched: true })}
             />
@@ -180,6 +222,11 @@ function ItemEditor({ item, index, products, flavours, onChange, onRemove, canRe
           <Field label="Message on the cake" wide>
             <input value={item.messageOnCake} onChange={(e) => update({ messageOnCake: e.target.value })} maxLength={120} placeholder="Happy Birthday Aanya!" />
           </Field>
+          {(item.designNote || designHint(item.cakeCategory)) && (
+            <Field label="Design the customer asked for" wide hint="The customer sees this on their order.">
+              <input value={item.designNote} onChange={(e) => update({ designNote: e.target.value })} maxLength={200} placeholder={designHint(item.cakeCategory)} />
+            </Field>
+          )}
           <Field label="Notes for the kitchen" wide>
             <input value={item.notes} onChange={(e) => update({ notes: e.target.value })} maxLength={500} placeholder="Less sugar, extra fruit…" />
           </Field>
@@ -204,8 +251,9 @@ function ItemEditor({ item, index, products, flavours, onChange, onRemove, canRe
 }
 
 export default function OrderForm({ initial = {}, editing, onClose, onSaved }) {
-  const { products, toast, money } = useApp();
+  const { products, settings, toast, money } = useApp();
   const flavours = useFlavourOptions();
+  const options = useMemo(() => readOptions(settings.website?.cakeOptions), [settings.website?.cakeOptions]);
   const defaultDue = initial.dueAt ? new Date(initial.dueAt) : (() => {
     const d = addDays(new Date(), 1);
     d.setHours(17, 0, 0, 0);
@@ -247,7 +295,7 @@ export default function OrderForm({ initial = {}, editing, onClose, onSaved }) {
           const product = products.find((p) => p._id === i.product);
           if (product && !product.egglessAvailable) return i;
           const next = { ...i, eggless: true };
-          if (product && !next.priceTouched) next.unitPrice = priceFor(next, product);
+          if (product && !next.priceTouched) next.unitPrice = priceFor(next, product, options);
           return next;
         })
       );
@@ -277,6 +325,10 @@ export default function OrderForm({ initial = {}, editing, onClose, onSaved }) {
         flavour: i.flavour,
         weightKg: i.weightKg === '' ? undefined : i.weightKg,
         shape: i.shape,
+        shapeNote: i.shapeNote,
+        cakeType: i.cakeType,
+        cakeCategory: i.cakeCategory,
+        designNote: i.designNote,
         tiers: i.tiers || 1,
         eggless: i.eggless,
         quantity: i.quantity || 1,
@@ -353,6 +405,7 @@ export default function OrderForm({ initial = {}, editing, onClose, onSaved }) {
                 index={index}
                 products={products}
                 flavours={flavours}
+                options={options}
                 money={money}
                 canRemove={items.length > 1}
                 onChange={(next) => setItems((list) => list.map((i) => (i.key === item.key ? next : i)))}
@@ -411,7 +464,7 @@ export default function OrderForm({ initial = {}, editing, onClose, onSaved }) {
                   <textarea rows={2} value={form.address} onChange={set('address')} maxLength={400} />
                 </Field>
                 <Field label="Delivery charge">
-                  <input type="number" min="0" step="10" value={form.deliveryCharge} onChange={set('deliveryCharge')} />
+                  <input type="number" min="0" step="any" value={form.deliveryCharge} onChange={set('deliveryCharge')} />
                 </Field>
               </>
             )}
@@ -448,12 +501,12 @@ export default function OrderForm({ initial = {}, editing, onClose, onSaved }) {
           </h4>
           <div className="form-grid">
             <Field label="Discount">
-              <input type="number" min="0" step="10" value={form.discount} onChange={set('discount')} />
+              <input type="number" min="0" step="any" value={form.discount} onChange={set('discount')} />
             </Field>
             {!editing && (
               <>
                 <Field label="Advance received">
-                  <input type="number" min="0" step="50" value={form.advance} onChange={set('advance')} />
+                  <input type="number" min="0" step="any" value={form.advance} onChange={set('advance')} />
                 </Field>
                 <Field label="Paid by">
                   <select value={form.advanceMethod} onChange={set('advanceMethod')}>

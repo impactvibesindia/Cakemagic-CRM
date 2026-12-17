@@ -73,7 +73,7 @@ export async function orderAction(id, action, { user, body = {} }) {
     label = `Chef: ${chef.name}`;
     if (stage === 'confirmed') next = 'chef_assigned';
     alone = true;
-    await notify(chef._id, { title: `Cake to prepare: ${order.orderNo}`, body: order.items.map((i) => [i.name, i.flavour, i.weightKg && `${i.weightKg} kg`].filter(Boolean).join(', ')).join('; '), ref: { type: 'order', id: order._id } });
+    await notify(chef._id, { title: `Cake to prepare: ${order.orderNo}`, body: order.items.map((i) => [i.name, i.flavour, i.weightKg && `${i.weightKg} kg`, i.eggless && 'eggless', i.cakeType].filter(Boolean).join(', ')).join('; '), ref: { type: 'order', id: order._id } });
   }
   if (action === 'review_voice') alone = true;
   if (action === 'send_quality') {

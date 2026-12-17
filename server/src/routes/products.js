@@ -57,6 +57,8 @@ async function productInput(body = {}) {
     mrp: numberValue(body.mrp, 'MRP', { max: 10000000 }),
     unit: oneOf(body.unit, PRICE_UNITS, 'Unit'),
     minWeightKg: numberValue(body.minWeightKg, 'Minimum weight', { max: 100 }) ?? undefined,
+    priceWeightKg: numberValue(body.priceWeightKg, 'Weight at this price', { max: 100 }),
+    askOptions: bool(body.askOptions),
     variants: variantsInput(body.variants),
     egglessAvailable: bool(body.egglessAvailable),
     egglessOnly: bool(body.egglessOnly),
@@ -67,8 +69,9 @@ async function productInput(body = {}) {
     sortOrder: numberValue(body.sortOrder, 'Sort order', { min: -100000, max: 100000 }) ?? undefined,
     active: bool(body.active),
   });
-  // A cleared MRP box removes the struck-through price.
+  // A cleared MRP box removes the struck-through price; a cleared weight goes back to the usual one.
   if (data.mrp === null) data.mrp = undefined;
+  if (data.priceWeightKg === null) data.priceWeightKg = undefined;
   if (body.look && typeof body.look === 'object') {
     data.look = compact({
       sponge: textValue(body.look.sponge),

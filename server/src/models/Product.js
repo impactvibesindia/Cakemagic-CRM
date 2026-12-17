@@ -40,6 +40,10 @@ const productSchema = new mongoose.Schema(
     mrp: { type: Number, min: 0 },
     unit: { type: String, enum: PRICE_UNITS, default: 'kg' },
     minWeightKg: { type: Number, min: 0, default: 0.5 },
+    // What a cake with one price weighs at that price. Empty uses the weight in Website > Cake options.
+    priceWeightKg: { type: Number, min: 0, max: 100 },
+    // Ask for flavour, weight, shape and so on when it is ordered. Empty means yes for cakes, no for small sweets.
+    askOptions: Boolean,
     variants: [variantSchema],
     egglessAvailable: { type: Boolean, default: true },
     egglessOnly: { type: Boolean, default: false },

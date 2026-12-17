@@ -42,6 +42,8 @@ const settingSchema = new mongoose.Schema(
       whatsappUrl: { type: String, trim: true, maxlength: 300, match: [/^https?:\/\//i, 'The WhatsApp link must start with http.'] },
       instagramUrl: { type: String, trim: true, maxlength: 300, match: [/^https?:\/\//i, 'The Instagram link must start with http.'] },
       facebookUrl: { type: String, trim: true, maxlength: 300, match: [/^https?:\/\//i, 'The Facebook link must start with http.'] },
+      // Flavours, cake types, categories, weights and shapes customers pick from (see lib/cakeOptions.js).
+      cakeOptions: { type: mongoose.Schema.Types.Mixed },
     },
 
     // Key other systems send with POST /api/capture/lead.

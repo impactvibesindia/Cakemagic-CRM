@@ -4,8 +4,8 @@ import { Icon } from '../../components/Icon.jsx';
 import { Button, Drawer, ErrorNote, LinkButton, Loading, OrderStatusPill, PaymentPill } from '../../components/ui.jsx';
 import { api } from '../../lib/api.js';
 import { useApp } from '../../lib/appContext.js';
-import { nextOrderStatus, nextStepAction, OCCASIONS, ORDER_STATUS, orderFlow, orderStepLabel, PAYMENT_METHODS, SHAPES, SOURCES } from '../../lib/constants.js';
-import { dueLabel, formatDate, formatTime, itemSummary, telLink, timeAgo, whatsappLink } from '../../lib/format.js';
+import { nextOrderStatus, nextStepAction, OCCASIONS, ORDER_STATUS, orderFlow, orderStepLabel, PAYMENT_METHODS, SOURCES } from '../../lib/constants.js';
+import { dueLabel, formatDate, formatTime, itemSpecs, itemSummary, telLink, timeAgo, whatsappLink } from '../../lib/format.js';
 import { useData } from '../../lib/hooks.js';
 import { AskBalance, OrderExtras, ProductionPanel, StageHistory } from './OrderWork.jsx';
 
@@ -51,13 +51,26 @@ function KitchenTicket({ order, settings, money }) {
               {item.quantity} × {item.name}
             </strong>
           </p>
-          <p>
-            {[item.flavour, item.weightKg ? `${item.weightKg} kg` : null, SHAPES[item.shape], item.tiers > 1 ? `${item.tiers} tiers` : null, item.eggless ? 'EGGLESS' : null]
-              .filter(Boolean)
-              .join(' · ')}
-          </p>
-          {item.messageOnCake && <p>Message: “{item.messageOnCake}”</p>}
-          {item.notes && <p>Note: {item.notes}</p>}
+          {itemSpecs(item).map(([label, value]) => (
+            <p key={label}>
+              {label}: <strong>{value === 'Eggless' ? 'EGGLESS' : value}</strong>
+            </p>
+          ))}
+          {item.messageOnCake && (
+            <p>
+              Message: <strong>“{item.messageOnCake}”</strong>
+            </p>
+          )}
+          {item.designNote && (
+            <p>
+              Design: <strong>{item.designNote}</strong>
+            </p>
+          )}
+          {item.notes && (
+            <p>
+              Note: <strong>{item.notes}</strong>
+            </p>
+          )}
         </div>
       ))}
       {order.designNotes && (
@@ -293,25 +306,38 @@ export default function OrderDrawer({ id }) {
                 <h4>
                   {item.quantity > 1 && <span className="qty">{item.quantity} ×</span>} {item.name}
                 </h4>
-                <p className="chips-inline">
-                  {item.flavour && <span>{item.flavour}</span>}
-                  {item.weightKg ? <span>{item.weightKg} kg</span> : null}
-                  <span>{SHAPES[item.shape]}</span>
-                  {item.tiers > 1 && <span>{item.tiers} tiers</span>}
-                  {item.eggless && (
-                    <span className="eggless">
-                      <Icon name="eggless" size={12} /> Eggless
-                    </span>
+                {item.quantity > 1 && <p className="muted small">{money(item.unitPrice)} each</p>}
+              </div>
+              <strong className="order-item-price">{money(item.unitPrice * item.quantity)}</strong>
+              <div className="item-details">
+                <dl className="item-specs">
+                  {itemSpecs(item).map(([label, value]) => (
+                    <div key={label}>
+                      <dt>{label}</dt>
+                      <dd className={value === 'Eggless' ? 'eggless' : undefined}>
+                        {value === 'Eggless' && <Icon name="eggless" size={14} />} {value}
+                      </dd>
+                    </div>
+                  ))}
+                  {item.designNote && (
+                    <div className="wide">
+                      <dt>Design the customer asked for</dt>
+                      <dd>{item.designNote}</dd>
+                    </div>
                   )}
-                </p>
+                  {item.notes && (
+                    <div className="wide">
+                      <dt>Notes for the kitchen</dt>
+                      <dd>{item.notes}</dd>
+                    </div>
+                  )}
+                </dl>
                 {item.messageOnCake && (
                   <p className="cake-message">
                     <span>Message on cake</span>“{item.messageOnCake}”
                   </p>
                 )}
-                {item.notes && <p className="muted small">{item.notes}</p>}
               </div>
-              <strong className="order-item-price">{money(item.unitPrice * item.quantity)}</strong>
             </article>
           ))}
         </section>

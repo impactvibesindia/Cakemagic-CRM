@@ -10,6 +10,13 @@ const itemSchema = new mongoose.Schema(
     flavour: { type: String, trim: true, maxlength: 60 },
     weightKg: { type: Number, min: 0, max: 100 },
     shape: { type: String, enum: CAKE_SHAPES, default: 'round' },
+    // Which number, letter or other shape.
+    shapeNote: { type: String, trim: true, maxlength: 80 },
+    // Fresh cream, fondant… and regular, designer, photo cake… as picked on the website.
+    cakeType: { type: String, trim: true, maxlength: 60 },
+    cakeCategory: { type: String, trim: true, maxlength: 60 },
+    // The design the customer asked for. They see it on their order; `notes` below are for the kitchen only.
+    designNote: { type: String, trim: true, maxlength: 200 },
     tiers: { type: Number, min: 1, max: 6, default: 1 },
     eggless: { type: Boolean, default: false },
     quantity: { type: Number, min: [1, 'Quantity must be at least 1.'], max: 1000, default: 1 },

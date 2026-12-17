@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Button, ErrorNote, Field, Modal, SourceIcon, Toggle } from '../../components/ui.jsx';
 import { api } from '../../lib/api.js';
 import { useApp } from '../../lib/appContext.js';
+import { readOptions } from '../../lib/cakeOptions.js';
 import { LEAD_STATUSES, OCCASIONS, PRIORITIES, SOURCE_KEYS, SOURCES } from '../../lib/constants.js';
 import { combineLocal, dateInput, localDateInput, localTimeInput } from '../../lib/format.js';
 
@@ -35,12 +36,13 @@ function toForm(lead = {}, userId) {
 }
 
 export function useFlavourOptions() {
-  const { products } = useApp();
+  const { products, settings } = useApp();
+  const saved = settings.website?.cakeOptions;
   return useMemo(() => {
-    const set = new Set();
+    const set = new Set(readOptions(saved).flavours.filter((f) => f.on).map((f) => f.name));
     for (const p of products) for (const f of p.flavours || []) set.add(f);
     return [...set].sort();
-  }, [products]);
+  }, [products, saved]);
 }
 
 export default function LeadForm({ initial, editing, onClose, onSaved }) {

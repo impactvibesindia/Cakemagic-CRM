@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Thumb } from '../../components/Brand.jsx';
 import { Button, ErrorNote, Field, IconButton, Modal, Segmented, Toggle } from '../../components/ui.jsx';
 import { api } from '../../lib/api.js';
+import { asksOptions, kgLabel, ownFlavour, readOptions } from '../../lib/cakeOptions.js';
 import { useApp } from '../../lib/appContext.js';
 import { PRICE_UNITS } from '../../lib/constants.js';
 
@@ -64,7 +65,8 @@ function SizesEditor({ rows, setRows, money }) {
 }
 
 export default function ProductForm({ product, onClose, onSaved }) {
-  const { toast, confirm, categories, money } = useApp();
+  const { toast, confirm, categories, money, settings } = useApp();
+  const options = readOptions(settings.website?.cakeOptions);
   const editing = Boolean(product._id);
   const [mode, setMode] = useState(product.variants?.length ? 'sizes' : 'single');
   const [rows, setRows] = useState(() => (product.variants?.length ? product.variants.map(sizeRow) : [sizeRow(), sizeRow()]));
@@ -79,6 +81,9 @@ export default function ProductForm({ product, onClose, onSaved }) {
     mrp: product.mrp ?? '',
     unit: product.unit || 'kg',
     minWeightKg: product.minWeightKg ?? 0.5,
+    priceWeightKg: product.priceWeightKg ?? '',
+    // Not set = the website asks for cakes and not for small sweets, going by the product type.
+    askOptions: product.askOptions,
     egglessAvailable: product.egglessAvailable ?? true,
     egglessOnly: product.egglessOnly ?? false,
     egglessExtra: product.egglessExtra ?? 0,
@@ -134,6 +139,8 @@ export default function ProductForm({ product, onClose, onSaved }) {
     }
   }
 
+  const asks = asksOptions(form);
+  const own = ownFlavour(form, options);
   const preview = { imageUrl: /^https?:\/\//.test(form.imageUrl) ? form.imageUrl : '', look: { drip: form.accent } };
   const perUnit = mode === 'sizes' ? (rows.some((r) => Number(r.weightKg) > 0) ? 'per kg of the size' : 'per item') : PRICE_UNITS[form.unit];
 
@@ -214,6 +221,11 @@ export default function ProductForm({ product, onClose, onSaved }) {
                   <input type="number" min="0" step="0.25" value={form.minWeightKg} onChange={set('minWeightKg')} />
                 </Field>
               )}
+              {form.unit === 'piece' && asks && (
+                <Field label="Weight at this price (kg)" hint={`The website works out other weights from it. Empty = ${kgLabel(options.singlePriceKg)}.`}>
+                  <input type="number" min="0.1" step="any" value={form.priceWeightKg} onChange={set('priceWeightKg')} placeholder={String(options.singlePriceKg)} />
+                </Field>
+              )}
               <Field label="MRP (optional)" hint="Shown struck through when higher than the price">
                 <input type="number" min="0" step="1" value={form.mrp} onChange={set('mrp')} />
               </Field>
@@ -232,7 +244,7 @@ export default function ProductForm({ product, onClose, onSaved }) {
           {form.egglessAvailable && !form.egglessOnly && (
             <div className="form-grid">
               <Field label={`Eggless extra (${perUnit})`}>
-                <input type="number" min="0" step="10" value={form.egglessExtra} onChange={set('egglessExtra')} />
+                <input type="number" min="0" step="any" value={form.egglessExtra} onChange={set('egglessExtra')} />
               </Field>
             </div>
           )}
@@ -241,7 +253,11 @@ export default function ProductForm({ product, onClose, onSaved }) {
         <section className="form-section">
           <h4>Details</h4>
           <div className="form-grid">
-            <Field label="Flavours" hint="Separate with commas. Customers pick one on the website." wide>
+            <Field
+              label="Flavours"
+              hint={`Separate with commas. Customers pick one on the website.${!asks ? '' : own ? ` Empty = always ${own}.` : ' Empty = all the flavours in Website › Cake options.'}`}
+              wide
+            >
               <input value={form.flavours} onChange={set('flavours')} maxLength={600} placeholder="Chocolate Truffle, Dark Chocolate" />
             </Field>
             <Field label="Description" wide>
@@ -275,6 +291,7 @@ export default function ProductForm({ product, onClose, onSaved }) {
             <Toggle checked={form.active} onChange={flag('active')} label="Available to order" />
             <Toggle checked={form.showOnWebsite} onChange={flag('showOnWebsite')} label="Show on website" />
             <Toggle checked={form.bestseller} onChange={flag('bestseller')} label="Bestseller tag" />
+            <Toggle checked={asks} onChange={flag('askOptions')} label="Ask for flavour, type, weight and shape" />
           </div>
           <div className="form-grid">
             <Field label="Position" hint="Lower numbers show first within the type">

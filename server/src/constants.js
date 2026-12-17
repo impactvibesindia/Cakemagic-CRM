@@ -29,7 +29,7 @@ export const OLD_ORDER_STATUSES = {
   'out-for-delivery': 'ready',
 };
 
-export const CAKE_SHAPES = ['round', 'square', 'heart', 'rectangle', 'tiered', 'number', 'custom'];
+export const CAKE_SHAPES = ['round', 'square', 'heart', 'rectangle', 'tiered', 'number', 'alphabet', 'custom'];
 
 export const PAYMENT_METHODS = ['cash', 'upi', 'card', 'bank', 'other'];
 

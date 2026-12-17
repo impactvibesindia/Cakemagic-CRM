@@ -8,7 +8,8 @@ import { reachLead } from '../lib/progress.js';
 import { ingestLead } from '../lib/leadIntake.js';
 import { createLimiter } from '../lib/rateLimit.js';
 import { optionalAccount } from '../lib/customerAuth.js';
-import { applyOffer, deliveryChargeFor, lineName, offerIsLive, priceLine, publicOffer, publicOrder, publicProduct } from '../lib/storefront.js';
+import { readOptions, shopOptions } from '../lib/cakeOptions.js';
+import { applyOffer, deliveryChargeFor, lineName, offerIsLive, publicOffer, publicOrder, publicProduct, readLine } from '../lib/storefront.js';
 import { Category } from '../models/Category.js';
 import { nextOrderNo } from '../models/Counter.js';
 import { Customer } from '../models/Customer.js';
@@ -131,11 +132,12 @@ router.get('/store', async (req, res) => {
     Offer.find({ active: true, showOnWebsite: true }).sort({ createdAt: -1 }).lean(),
   ]);
   const visible = new Set(categories.map((c) => c.key));
-  const items = products.filter((p) => visible.has(p.category)).map(publicProduct);
+  const options = readOptions(settings.website?.cakeOptions);
+  const items = products.filter((p) => visible.has(p.category)).map((p) => publicProduct(p, options));
   const used = new Set(items.map((p) => p.category));
   res.set('Cache-Control', 'no-store');
   res.json({
-    store: storeView(settings),
+    store: { ...storeView(settings), cakeOptions: shopOptions(options) },
     categories: categories
       .filter((c) => used.has(c.key))
       .map((c) => ({ key: c.key, name: c.name, description: c.description || '', imageUrl: c.imageUrl || '' })),
@@ -155,23 +157,15 @@ async function buildQuote(body, settings, { strict = false } = {}) {
   if (ids.some((id) => !mongoose.isValidObjectId(id))) throw httpError(400, 'Something in your cart is no longer on the menu.');
   const products = await Product.find({ _id: { $in: ids }, active: true, showOnWebsite: true });
   const byId = new Map(products.map((p) => [String(p._id), p]));
+  const options = readOptions(settings.website?.cakeOptions);
+  const lists = shopOptions(options);
 
   const lines = items.map((item) => {
     const product = byId.get(String(item.productId));
     if (!product) throw httpError(400, 'Something in your cart is no longer on the menu. Please remove it and try again.');
     const quantity = Math.floor(Number(item.quantity) || 0);
     if (quantity < 1 || quantity > 50) throw httpError(400, `Quantity of ${product.name} must be 1 to 50.`);
-    const eggless = Boolean(item.eggless) || product.egglessOnly;
-    const priced = priceLine(product, { variantId: item.variantId, weightKg: item.weightKg, eggless });
-    const flavour = textValue(item.flavour)?.slice(0, 60);
-    return {
-      product,
-      quantity,
-      eggless,
-      flavour: flavour && product.flavours?.includes(flavour) ? flavour : undefined,
-      message: textValue(item.message)?.slice(0, 60) || undefined,
-      ...priced,
-    };
+    return { product, quantity, message: textValue(item.message)?.slice(0, 60) || undefined, ...readLine(product, item, options, lists) };
   });
 
   const round = (n) => Math.round(n * 100) / 100;
@@ -360,6 +354,11 @@ router.post('/orders', async (req, res) => {
         flavour: l.flavour,
         weightKg: l.weightKg,
         eggless: l.eggless,
+        cakeType: l.cakeType,
+        cakeCategory: l.cakeCategory,
+        shape: l.shape,
+        shapeNote: l.shapeNote,
+        designNote: l.designNote,
         quantity: l.quantity,
         unitPrice: l.unitPrice,
         messageOnCake: l.message,
