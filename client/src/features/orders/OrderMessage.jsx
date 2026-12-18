@@ -17,12 +17,19 @@ const WORDS = {
 export function OrderMessage({ order }) {
   const { settings, toast, refresh } = useApp();
   const [busy, setBusy] = useState(false);
-  const info = order.whatsapp?.state ? order.whatsapp : null;
+  const [latest, setLatest] = useState(null);
+  const info = latest?.id === order._id ? latest.whatsapp : order.whatsapp?.state ? order.whatsapp : null;
   const on = Boolean(settings.bot?.connectedAt) && settings.bot.orderMessages !== false;
 
-  // WhatsApp tells later whether a message was delivered and read; ask once when the order is opened.
+  useEffect(() => { setLatest(null); }, [order._id, order.whatsapp?.at]);
+  // Files have separate delivery callbacks; keep the open order's media result up to date.
   useEffect(() => {
-    if (['sent', 'delivered'].includes(info?.state)) api.get(`/orders/${order._id}/whatsapp`).catch(() => {});
+    if (!['waiting', 'sent', 'delivered', 'read'].includes(info?.state)) return;
+    let active = true;
+    const load = () => api.get(`/orders/${order._id}/whatsapp`).then(result => { if (active && result.whatsapp?.state) setLatest({ id: order._id, whatsapp: result.whatsapp }); }).catch(() => {});
+    void load();
+    const timer = setInterval(load, 15000);
+    return () => { active = false; clearInterval(timer); };
   }, [order._id, info?.state]);
 
   if (order.isDemo || !order.phone || (!info && (!on || order.status === 'cancelled' || order.status === 'delivered'))) return null;

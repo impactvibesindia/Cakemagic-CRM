@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { uploadFile } from '../leads/LeadWork.jsx';
+import { createOrderRecorder } from '../../lib/orderRecorder.js';
 import './orderAttachments.css';
 
 const LIMIT = 3 * 1024 * 1024;
-const AUDIO_TYPES = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
 export function attachmentError(file, kind, count) {
   if (count >= (kind === 'image' ? 5 : 3)) return `You can add up to ${kind === 'image' ? '5 photos' : '3 recordings'}.`;
   if (!file.size || file.size > LIMIT) return 'Choose a non-empty file under 3 MB.';
@@ -27,26 +27,31 @@ export default function OrderAttachments({ remarks, onRemarks, attachments, onCh
   const [draft, setDraft] = useState(null);
   const [uploading, setUploading] = useState(false);
   const [recording, setRecording] = useState(false);
+  const [finishing, setFinishing] = useState(false);
+  const [devices, setDevices] = useState([]);
+  const [deviceId, setDeviceId] = useState('');
+  const [meter, setMeter] = useState({ level: 0, detected: false, muted: false, label: '' });
+  const [warning, setWarning] = useState('');
+  const [reviewed, setReviewed] = useState(false);
   const [asking, setAsking] = useState(false);
   const [seconds, setSeconds] = useState(0);
   const [listening, setListening] = useState(false);
   const [language, setLanguage] = useState('en-IN');
   const [interim, setInterim] = useState('');
   const [error, setError] = useState('');
-  const recorder = useRef(null), stream = useRef(null), timer = useRef(null), recognition = useRef(null), alive = useRef(true), working = useRef(false);
+  const recorder = useRef(null), timer = useRef(null), recognition = useRef(null), alive = useRef(true), working = useRef(false), stopping = useRef(false);
   const current = useRef({ attachments, remarks, onChange, onRemarks });
   current.current = { attachments, remarks, onChange, onRemarks };
   const Speech = typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition);
-  const locked = disabled || uploading || asking || recording || listening;
-  useEffect(() => { onBusy(Boolean(uploading || asking || recording || listening || draft)); }, [uploading, asking, recording, listening, draft, onBusy]);
+  const locked = disabled || uploading || asking || recording || finishing || listening;
+  useEffect(() => { onBusy(Boolean(uploading || asking || recording || finishing || listening || draft)); }, [uploading, asking, recording, finishing, listening, draft, onBusy]);
   useEffect(() => {
     alive.current = true;
     return () => {
       alive.current = false;
       clearInterval(timer.current);
       recognition.current?.abort();
-      if (recorder.current?.state === 'recording') recorder.current.stop();
-      stream.current?.getTracks().forEach(track => track.stop());
+      recorder.current?.cancel();
     };
   }, []);
   useEffect(() => () => { if (draft?.url) URL.revokeObjectURL(draft.url); }, [draft]);
@@ -63,59 +68,48 @@ export default function OrderAttachments({ remarks, onRemarks, attachments, onCh
     } catch (err) { if (alive.current) setError(`${err.message} Your preview is kept. Retry or remove it before placing the order.`); }
     finally { working.current = false; if (alive.current) setUploading(false); }
   }
-  function accept(blob, kind) {
+  function accept(blob, kind, review = false) {
     if (working.current) return;
     const issue = attachmentError(blob, kind, current.current.attachments.filter(f => f.kind === kind).length);
     if (issue) { setError(issue); return; }
     setError('');
-    const next = { blob, kind, url: URL.createObjectURL(blob) };
+    const next = { blob, kind, url: URL.createObjectURL(blob), review };
+    setReviewed(false);
     setDraft(next);
-    void upload(next);
+    if (!review) void upload(next);
   }
   function pick(e, kind) {
     const file = e.target.files?.[0]; e.target.value = '';
     if (file) accept(file, kind);
   }
-  function stopRecording() {
+  async function stopRecording() {
+    if (stopping.current) return;
+    stopping.current = true;
     clearInterval(timer.current);
-    if (recorder.current?.state === 'recording') recorder.current.stop();
-    stream.current?.getTracks().forEach(track => track.stop());
+    setFinishing(true);
+    try {
+      const file = await recorder.current?.stop();
+      if (alive.current && file) accept(file, 'audio', true);
+    } catch (err) { if (alive.current) setError(err.message); }
+    finally { stopping.current = false; if (alive.current) { setRecording(false); setFinishing(false); } }
   }
   async function record() {
-    setError('');
-    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') { setError('Recording needs HTTPS and a supported browser. You can upload an audio file instead.'); return; }
+    setError(''); setWarning(''); setMeter({ level: 0, detected: false, muted: false, label: '' });
     setAsking(true);
     try {
-      const input = await navigator.mediaDevices.getUserMedia({ audio: true });
-      if (!alive.current) { input.getTracks().forEach(track => track.stop()); return; }
-      stream.current = input;
-      const mimeType = AUDIO_TYPES.find(type => MediaRecorder.isTypeSupported(type));
-      if (!mimeType) throw new Error('This browser cannot record a supported audio format. Upload a recording instead.');
-      const rec = new MediaRecorder(input, { mimeType, audioBitsPerSecond: 64000 });
+      const rec = createOrderRecorder({ deviceId, onLevel: value => { if (alive.current) setMeter(value); }, onDevices: value => { if (alive.current) setDevices(value); }, onWarning: value => { if (alive.current) setWarning(value); }, onStopped: () => { if (alive.current) void stopRecording(); } });
       recorder.current = rec;
-      const chunks = [];
-      let failed = false;
-      rec.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
-      rec.onerror = () => { failed = true; stopRecording(); if (alive.current) { setRecording(false); setError('Recording interrupted. Please try again or upload audio.'); } };
-      rec.onstop = () => {
-        clearInterval(timer.current);
-        input.getTracks().forEach(track => track.stop());
-        if (!alive.current) return;
-        setRecording(false);
-        if (failed) return;
-        const ext = mimeType.includes('mp4') ? 'm4a' : mimeType.includes('ogg') ? 'ogg' : 'webm';
-        accept(new File(chunks, `voice-remark-${Date.now()}.${ext}`, { type: mimeType }), 'audio');
-      };
-      rec.start(1000); setRecording(true); setSeconds(0);
+      if (!await rec.start() || !alive.current) { rec.cancel(); return; }
+      setRecording(true); setSeconds(0);
       const started = Date.now();
       timer.current = setInterval(() => {
         const elapsed = Math.floor((Date.now() - started) / 1000);
         setSeconds(elapsed);
-        if (elapsed >= 120) stopRecording();
+        if (elapsed >= 120) void stopRecording();
       }, 250);
     } catch (err) {
-      stream.current?.getTracks().forEach(track => track.stop());
-      if (alive.current) setError(err.name === 'NotAllowedError' ? 'Microphone permission was denied. Allow microphone access in the browser, or upload audio.' : err.name === 'NotFoundError' ? 'No microphone found. Connect one or upload audio.' : err.message);
+      recorder.current?.cancel();
+      if (alive.current) setError(err.name === 'NotAllowedError' ? 'Microphone permission was denied. Allow microphone access in the browser, or upload audio.' : ['NotFoundError', 'OverconstrainedError'].includes(err.name) ? 'Selected microphone is unavailable. Select another microphone or upload audio.' : err.name === 'NotReadableError' ? 'Your microphone is busy or blocked by the system. Close other recording apps, check system microphone access, and retry.' : err.message);
     } finally { if (alive.current) setAsking(false); }
   }
   function dictate() {
@@ -158,9 +152,12 @@ export default function OrderAttachments({ remarks, onRemarks, attachments, onCh
     <p className="order-media-hint">{Speech ? 'Dictation uses your browser’s speech service. Review the text before saving; it does not attach audio.' : 'Speech-to-text is not supported in this browser. Type here or record audio below.'}</p>
     {listening && <p role="status" className="order-recording">Listening… {interim}</p>}
     <div className="order-upload-columns">
-      <div className="order-upload-box"><h5><Mic /> Voice recording</h5><p>Record up to 2 minutes, or upload audio.</p>
-        <div className="order-upload-actions">{recording ? <button className="order-record-stop" type="button" onClick={stopRecording}>■ Stop & attach · {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</button> : <button type="button" disabled={locked || !!draft || attachments.filter(f => f.kind === 'audio').length >= 3} onClick={record}><Mic /> {asking ? 'Allow microphone…' : 'Record audio'}</button>}
+      <div className="order-upload-box"><h5><Mic /> Voice recording</h5><p>Record up to 2 minutes. Listen before attaching.</p>
+        <label className="order-mic-label">Microphone<select aria-label="Recording microphone" value={deviceId} onChange={e => setDeviceId(e.target.value)} disabled={locked || !!draft}><option value="">System default microphone</option>{devices.filter(device => device.deviceId && device.deviceId !== 'default' && device.deviceId !== 'communications').map((device, index) => <option key={device.deviceId} value={device.deviceId}>{device.label || `Microphone ${index + 1}`}</option>)}</select></label>
+        <div className="order-upload-actions">{recording ? <button className="order-record-stop" type="button" disabled={finishing} onClick={stopRecording}>■ {finishing ? 'Preparing preview…' : 'Stop & preview'} · {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</button> : <button type="button" disabled={locked || !!draft || attachments.filter(f => f.kind === 'audio').length >= 3} onClick={record}><Mic /> {asking ? 'Allow microphone…' : 'Record audio'}</button>}
         <label className={`order-file-button ${locked || draft ? 'is-disabled' : ''}`}>Upload audio<input type="file" accept="audio/*" onChange={e => pick(e, 'audio')} disabled={locked || !!draft} /></label></div><small>Up to 3 recordings · 3 MB each</small>
+        {recording && <div className="order-mic-status"><meter min="0" max="100" value={meter.level} aria-label="Microphone sound level" /><span role="status">{meter.muted ? 'Microphone muted or interrupted' : meter.detected ? 'Sound detected — keep speaking' : seconds >= 3 ? 'No sound detected. Check the microphone or try another input.' : 'Speak now — the sound meter should move'}</span>{meter.label && <small>{meter.label}</small>}</div>}
+        {warning && <p role="status" className="order-mic-warning">{warning}</p>}
       </div>
       <div className="order-upload-box"><h5>Reference photos</h5><p>Attach the design the customer wants.</p><label className={`order-file-button ${locked || draft ? 'is-disabled' : ''}`}>＋ Upload photo<input type="file" accept="image/jpeg,image/png" onChange={e => pick(e, 'image')} disabled={locked || !!draft} /></label><small>Up to 5 photos · JPG / PNG · 3 MB each</small></div>
     </div>
@@ -168,7 +165,7 @@ export default function OrderAttachments({ remarks, onRemarks, attachments, onCh
       {file.kind === 'image' ? <a href={`/api/media/${file.file}`} target="_blank" rel="noreferrer"><img src={`/api/media/${file.file}`} alt={`Reference ${index + 1}`} /></a> : <audio controls preload="metadata" src={`/api/media/${file.file}`} aria-label={`Voice remark ${index + 1}`} />}
       <small>{file.fileName || 'Customer attachment'}</small><button type="button" disabled={locked} onClick={() => onChange(attachments.filter(f => f.file !== file.file))} aria-label={`Remove ${file.fileName || 'attachment'}`}>Remove</button>
     </div>)}</div>
-    {draft && <div className="order-media-draft">{draft.kind === 'image' ? <img src={draft.url} alt="Photo awaiting upload" /> : <audio controls src={draft.url} aria-label="Recording awaiting upload" />}<span role="status">{uploading ? 'Uploading… Please wait before placing the order.' : 'Not uploaded yet'}</span>{!uploading && <><button type="button" onClick={() => upload(draft)}>Retry upload</button><button type="button" onClick={() => { setDraft(null); setError(''); }}>Remove</button></>}</div>}
+    {draft && <div className="order-media-draft">{draft.kind === 'image' ? <img src={draft.url} alt="Photo awaiting upload" /> : <audio controls src={draft.url} onPlay={() => setReviewed(true)} onError={() => setError('This recording cannot be played in this browser. Remove it and record again, or upload an MP3/M4A file.')} aria-label="Recording preview" />}<span role="status">{uploading ? 'Uploading… Please wait before placing the order.' : draft.review ? 'Play this preview and check the sound before attaching.' : 'Not uploaded yet'}</span>{!uploading && <><button type="button" disabled={draft.review && !reviewed} onClick={() => upload(draft)}>{draft.review ? 'Attach recording' : 'Retry upload'}</button><button type="button" onClick={() => { setDraft(null); setError(''); }}>Remove</button></>}</div>}
     {error && <p role="alert" className="order-media-error">{error}</p>}
     <p className="order-media-hint">Ask permission before recording. These remarks and uploads are shared after placing the order. WhatsApp sends media in an active chat; otherwise the customer can open them from the order link.</p>
   </div>;

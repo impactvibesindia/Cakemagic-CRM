@@ -103,8 +103,9 @@ export async function tellCustomer(order) {
 export async function checkOrderMessage(order) {
   const settings = await ensureSettings({ secrets: true });
   const known = order.whatsapp;
-  if (!known?.message || !['sent', 'delivered'].includes(known.state) || !settings.bot?.connectedAt || !settings.bot.callbackUrl) return known;
+  if (!known?.message || !['sent', 'delivered', 'read'].includes(known.state) || !settings.bot?.connectedAt || !settings.bot.callbackUrl) return known;
   const answer = await sendSigned(settings.bot.callbackUrl.replace(/\/events$/, '/order-message'), { key: settings.botKey, body: { message: known.message } });
-  if (answer.state && answer.state !== known.state) await noteOrderMessage(order._id, { ...answer, message: known.message, mediaNote: known.mediaNote });
+  const mediaNote = answer.mediaNote || known.mediaNote;
+  if (answer.state && (answer.state !== known.state || mediaNote !== known.mediaNote)) await noteOrderMessage(order._id, { ...answer, message: known.message, mediaNote });
   return (await Order.findById(order._id).select('whatsapp').lean())?.whatsapp;
 }

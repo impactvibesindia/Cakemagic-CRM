@@ -4,7 +4,7 @@
 
 - New/Edit order → Design → Customer remark: typed remarks, optional browser dictation (English/Hindi/Telugu), microphone recording, and audio/photo upload.
 - Microphone recordings stop after 2 minutes. Up to 3 audio files and 5 JPG/PNG reference photos, maximum 3 MB per file.
-- Uploads have previews, playback, removal and retry. Unfinished recordings, dictation and uploads block order submission. Closing the form stops microphone tracks.
+- Uploads have previews, playback, removal and retry. Unfinished recordings, dictation and uploads block order submission. Closing the form stops microphone tracks. Microphone recordings now show an input selector and live sound meter, reject silent/too-short recordings, and wait for final recording data before stopping the microphone. Play the preview, then choose **Attach recording** before placing the order.
 - Remarks and explicitly selected customer attachments are separate from internal design notes, lead files and kitchen voice instructions. Those private fields are not included in customer messages or the public order page.
 - Files are stored in MongoDB, not the Render instance filesystem. Customer playback uses scoped, signed 7-day media URLs, renewed when the customer opens the order page. Removing an attachment from an order revokes that public link. Authenticated CRM staff can still access stored files.
 - Successful creation queues the WhatsApp order confirmation. Edits do not resend automatically; use **Send again** in the order's WhatsApp status when an updated copy is needed.
@@ -28,7 +28,7 @@ Use a coordinated rollout: update the gateway and Website before enabling the ne
 ## Verification
 
 1. Open the CRM over HTTPS and use a test customer number you control. Allow microphone access yourself.
-2. Add a remark, record and preview audio, and upload a reference photo. Test removal and upload-error retry. Confirm the order cannot be submitted while recording/uploading.
+2. Add a remark, choose the correct microphone, and speak while checking the sound meter. Stop, play the preview, choose **Attach recording**, and upload a reference photo. A silent recording must be rejected. Test removal and upload-error retry. Confirm the order cannot be submitted while recording/uploading or while a preview is not yet attached.
 3. Place one order. Check the saved order's remark and attachment playback.
 4. With a customer WhatsApp message in the previous 24 hours, verify confirmation, remark, photo and audio on that phone. Check playback on Android/iPhone.
 5. With no active chat, verify the approved template and its order link. The page must display and play attachments without a staff login.
@@ -37,3 +37,11 @@ Use a coordinated rollout: update the gateway and Website before enabling the ne
 Automated local checks: CRM server `npm test`; CRM client `npm test` and `npm run build`; Website `npm run build`; waba server `node --test src/services/cakeOrderMessage.test.js src/services/cakeOrderAttachments.test.js`. The cross-app test is `node --test e2e/cakeOrderAttachments.e2e.js`, with a disposable local MongoDB replica set on port 27999 (see `waba/server/e2e/harness.js`). It uses mocked WhatsApp, never live recipients.
 
 Validation at implementation: CRM 44 tests passed; CRM client 9 passed; focused WhatsApp 9 passed; cross-app integration 1 passed; both frontend builds passed. The wider waba suite also ran but has failures in campaign/wallet tests (including `workspaces.findOne()` buffering timeouts); it is not a clean full-suite pass. Its dependency audit reports vulnerabilities outside the new FFmpeg dependency. Live browser preview was unavailable, so real-device microphone/visual QA and a controlled live WhatsApp test are still required after deployment.
+
+## Recording and delivery follow-up (18 December)
+
+Read-only inspection found that the two reported WebM recordings decoded successfully but contained silence (maximum level about -91 dB). A player or WhatsApp conversion cannot restore speech that was never captured; those recordings must be replaced by recording again with the correct microphone. The new meter/preview/silence checks prevent this from being silently accepted.
+
+The reported CM-1013 photo and audio both had WhatsApp **delivered** callbacks. CM-1014's last inbound customer message was 16 December, so its 18 December confirmation correctly used the template/order-link fallback. Opening the order page or reading a confirmation does not open the customer reply window. Ask the customer to message the same business number, then choose **Send again** if direct media is wanted.
+
+The CRM now refreshes the individual image/audio delivery status even when the main confirmation was already read. A closed-window notice includes the last inbound message time. These follow-up fixes require the Sales-CRM client/backend and waba backend to be deployed; no additional Website changes are needed.

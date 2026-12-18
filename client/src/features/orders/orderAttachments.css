@@ -17,6 +17,9 @@
 .order-upload-columns{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:20px 0 14px}
 .order-upload-box{padding:18px;background:#fcf9f7;border:1px dashed #ddc8cb;border-radius:12px;min-width:0}
 .order-upload-actions{display:flex;flex-wrap:wrap;gap:8px}
+.order-mic-label{display:flex;flex-direction:column;gap:6px;font-size:12px;margin-bottom:12px;color:#66514f}.order-mic-label select{width:100%;min-width:0}
+.order-mic-status{display:flex;flex-direction:column;gap:6px;margin-top:14px;font-size:12px;line-height:1.5}.order-mic-status meter{width:100%;height:16px;accent-color:#398460}.order-mic-status small{color:#786c67;overflow-wrap:anywhere}
+.order-attachments .order-mic-warning{font-size:12px;background:#fff5df;color:#77551e;padding:8px;border-radius:6px;margin-top:10px}
 .order-upload-box>small{display:block;color:#82766e;font-size:11px;margin-top:12px}
 .order-attachments .order-record-stop{background:#8f2042;color:#fff;border-color:#8f2042}
 .order-attachments .order-recording{color:#962345;background:#fff0f3;border-radius:8px;padding:10px;margin-top:8px}
