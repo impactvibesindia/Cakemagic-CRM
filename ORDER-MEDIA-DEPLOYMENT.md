@@ -11,7 +11,7 @@
 
 ## WhatsApp behavior
 
-Inside the customer's 24-hour chat window, the gateway sends the confirmation, remark text, each reference image, and each recording. Audio is converted to mono Ogg/Opus with FFmpeg. Each message has its own idempotency key; retrying a CRM event does not duplicate accepted media messages.
+Inside the customer's 24-hour chat window, the gateway sends the confirmation, remark text, each reference image, and each recording. Audio is converted to mono MP3 (44.1 kHz, 96 kbps, `audio/mpeg`) with FFmpeg. Each message has its own idempotency key; retrying a CRM event does not duplicate accepted media messages.
 
 Outside that window, WhatsApp only allows approved templates. The existing approved order template links to the customer order page, where the remark, pictures and recordings can be opened. Sending a template does not itself reopen the window. The customer must reply before direct media can be sent; the CRM user can then choose **Send again**. Provider errors are reported separately from the confirmation, with the order page as fallback. Provider acceptance is not a guarantee of delivery.
 
@@ -45,3 +45,7 @@ Read-only inspection found that the two reported WebM recordings decoded success
 The reported CM-1013 photo and audio both had WhatsApp **delivered** callbacks. CM-1014's last inbound customer message was 16 December, so its 18 December confirmation correctly used the template/order-link fallback. Opening the order page or reading a confirmation does not open the customer reply window. Ask the customer to message the same business number, then choose **Send again** if direct media is wanted.
 
 The CRM now refreshes the individual image/audio delivery status even when the main confirmation was already read. A closed-window notice includes the last inbound message time. These follow-up fixes require the Sales-CRM client/backend and waba backend to be deployed; no additional Website changes are needed.
+
+### WhatsApp media scrutiny rejection
+
+CM-1016 contained a valid, audible WebM recording, but the converted Ogg upload later received WhatsApp error `131053` (`Media file scrutiny ... failed`); the accompanying photo was delivered. The Cake-Magic gateway now converts recordings to standard mono MP3 instead. Deploy the latest **waba backend** to apply this change; the saved CRM recording can be reused with **Send again** while the customer's chat window is open. Original CRM/Website media is retained. Local conversion checks cover WAV, WebM, M4A, Ogg and MP3 inputs, including decoding and checking retained sound; actual WhatsApp delivery still needs confirmation after the new gateway is deployed.
