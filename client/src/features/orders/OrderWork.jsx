@@ -52,7 +52,7 @@ const ASK = {
 };
 
 /** Kitchen, counter and delivery steps for one order. */
-export function ProductionPanel({ order, balance }) {
+export function ProductionPanel({ order, balance, orderActions, previousStages = [], onReturnStage, returnBusy = false }) {
   const { user, team, money } = useApp();
   const [busy, run] = useAction();
   const [asking, setAsking] = useState('');
@@ -61,7 +61,11 @@ export function ProductionPanel({ order, balance }) {
   const info = ORDER_STAGES[stage];
   const delivery = order.fulfilment === 'delivery';
   const act = (action, body = {}) => run(action, () => api.post(`/orders/${order._id}/action`, { action, ...body }), 'Order updated');
-  const steps = stepsFor(order, stage).filter(([, , jobs]) => canDo(user, jobs));
+  const allowed = (action, jobs) => orderActions ? orderActions.includes(action) : canDo(user, jobs);
+  const steps = stepsFor(order, stage).filter(([action, , jobs]) => allowed(action, jobs));
+  const blocked = Boolean(busy) || returnBusy;
+  const canReturn = user.role === 'admin' && Boolean(onReturnStage) && previousStages.length > 0;
+  const previous = previousStages.at(-1);
   const people = (job) => [...team].sort((a, b) => Number(b.jobs?.includes(job) || 0) - Number(a.jobs?.includes(job) || 0));
   const unheard = order.voiceNotes?.length > 0 && !order.milestones?.production_voice_reviewed && KITCHEN_STEPS.includes(stage) && stage !== 'ready';
   const now = KITCHEN_STEPS.indexOf(stage === 'rework' ? 'quality_check' : stage);
@@ -69,7 +73,7 @@ export function ProductionPanel({ order, balance }) {
   const picker = (label, value, action, job, jobs) => (
     <label>
       <span>{label}</span>
-      <select value={value?._id || ''} disabled={Boolean(busy) || !canDo(user, jobs)} onChange={(e) => act(action, { user: e.target.value })}>
+      <select value={value?._id || ''} disabled={blocked || !allowed(action, jobs)} onChange={(e) => act(action, { user: e.target.value })}>
         <option value="" disabled>
           Not assigned
         </option>
@@ -93,7 +97,9 @@ export function ProductionPanel({ order, balance }) {
         <ol className="stage-line" aria-label="Kitchen steps">
           {KITCHEN_STEPS.slice(1).map((key, i) => (
             <li key={key} className={i + 1 < now ? 'done' : i + 1 === now ? 'current' : ''}>
-              {ORDER_STAGES[key].short}
+              {canReturn && previousStages.some((stage) => stage.key === key)
+                ? <button type="button" className="stage-return-link" disabled={blocked} onClick={() => onReturnStage(key)} title={`Return to ${ORDER_STAGES[key].label}`}>{ORDER_STAGES[key].short}</button>
+                : ORDER_STAGES[key].short}
             </li>
           ))}
         </ol>
@@ -102,8 +108,8 @@ export function ProductionPanel({ order, balance }) {
       {unheard && (
         <p className="work-alert">
           <Icon name="alert" size={15} /> Listen to the voice instructions below before you start.
-          {canDo(user, ['chef']) && (
-            <Button variant="secondary" size="sm" busy={busy === 'review_voice'} onClick={() => act('review_voice')}>
+          {allowed('review_voice', ['chef']) && (
+            <Button variant="secondary" size="sm" busy={busy === 'review_voice'} disabled={blocked} onClick={() => act('review_voice')}>
               I heard them
             </Button>
           )}
@@ -115,21 +121,24 @@ export function ProductionPanel({ order, balance }) {
         </p>
       )}
 
-      {steps.length > 0 && (
+      {(steps.length > 0 || canReturn) && (
         <div className="work-buttons">
           {steps.map(([action, label], i) => (
             <Button
               key={action}
               variant={i === 0 ? 'primary' : 'secondary'}
               busy={busy === action}
-              disabled={Boolean(busy) || (action === 'hand_over' && balance > 0) || (action === 'dispatch' && !order.deliveryPerson)}
+              disabled={blocked || (action === 'hand_over' && balance > 0) || (action === 'dispatch' && !order.deliveryPerson)}
               onClick={() => (ASK[action] ? (setAsking(action), setText('')) : act(action))}
             >
               {label}
             </Button>
           ))}
+          {canReturn && <Button variant="secondary" icon="chevronLeft" busy={returnBusy} disabled={blocked} onClick={() => onReturnStage(previous.key)} title={`Return to ${previous.label}`}>Previous stage</Button>}
         </div>
       )}
+      {canReturn && <p className="stage-return-hint">Previous stage: <strong>{previous.label}</strong>. Admin can also select an earlier kitchen step above.</p>}
+      {stage === 'quality_check' && !steps.length && <p className="muted small">Waiting for quality approval from an Admin, Orders desk or Store manager.</p>}
       {stage === 'ready' && delivery && !order.deliveryPerson && <p className="muted small">Pick who delivers it first.</p>}
       {asking && (
         <form

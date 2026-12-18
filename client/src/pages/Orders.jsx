@@ -3,11 +3,13 @@ import { OrderThumb } from '../components/Brand.jsx';
 import { Icon } from '../components/Icon.jsx';
 import { Button, EmptyState, ErrorNote, Loading, OrderStatusPill, PageHeader, PaymentPill, SearchBox, Segmented } from '../components/ui.jsx';
 import OrderRegister from '../features/orders/OrderRegister.jsx';
+import OrderOverview from '../features/orders/OrderOverview.jsx';
 import { api, query } from '../lib/api.js';
 import { useApp } from '../lib/appContext.js';
 import { ACTIVE_ORDER, nextOrderStatus, nextStepAction, ORDER_STATUS, ORDER_STATUSES, orderStepLabel, PAYMENT_STATUS } from '../lib/constants.js';
 import { addDays, dueLabel, formatDate, formatTime, itemSummary, localDateInput, pluralize, sameDay, startOfDay } from '../lib/format.js';
 import { useData, useDebounced, useLocalChoice } from '../lib/hooks.js';
+import { EMPTY_ORDER_FILTERS, orderListParams } from '../lib/orderOverview.js';
 
 const BOARD_COLUMNS = ['placed', 'accepted', 'preparing', 'ready', 'delivered'];
 
@@ -259,47 +261,36 @@ function OrdersCalendar({ search }) {
   );
 }
 
-function OrdersList({ search }) {
+function OrdersList({ search, filters, setFilters, overview }) {
   const { version, open, money } = useApp();
-  const [status, setStatus] = useState('');
-  const [payment, setPayment] = useState('');
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
+  const { status, payment, from, to } = filters;
+  const change = (key, value) => setFilters((current) => ({ ...current, [key]: value }));
 
   const { data, error, loading } = useData(
     (signal) =>
       api.get(
-        `/orders${query({
-          q: search,
-          status,
-          payment,
-          from: from ? new Date(`${from}T00:00`).toISOString() : '',
-          to: to ? addDays(new Date(`${to}T00:00`), 1).toISOString() : '',
-          sort: 'recent',
-        })}`,
+        `/orders${query({ ...orderListParams(search, filters), sort: 'recent' })}`,
         { signal }
       ),
     [search, status, payment, from, to, version]
   );
 
   const orders = data?.orders || [];
-  const totals = orders
-    .filter((o) => o.status !== 'cancelled')
-    .reduce((acc, o) => ({ total: acc.total + o.total, paid: acc.paid + o.amountPaid }), { total: 0, paid: 0 });
-
   return (
     <>
       <div className="toolbar">
-        <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status">
+        <select value={status} onChange={(e) => change('status', e.target.value)} aria-label="Status">
           <option value="">All statuses</option>
+          <option value={ACTIVE_ORDER.join(',')}>Pending fulfilment</option>
           {ORDER_STATUSES.map((s) => (
             <option key={s.key} value={s.key}>
               {s.label}
             </option>
           ))}
         </select>
-        <select value={payment} onChange={(e) => setPayment(e.target.value)} aria-label="Payment">
+        <select value={payment} onChange={(e) => change('payment', e.target.value)} aria-label="Payment">
           <option value="">All payments</option>
+          <option value="pending">Payment pending</option>
           {Object.entries(PAYMENT_STATUS).map(([key, info]) => (
             <option key={key} value={key}>
               {info.label}
@@ -308,21 +299,21 @@ function OrdersList({ search }) {
         </select>
         <label className="date-filter">
           <span>Due from</span>
-          <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+          <input type="date" value={from} onChange={(e) => change('from', e.target.value)} max={to || undefined} aria-label="Due from" />
         </label>
         <label className="date-filter">
           <span>to</span>
-          <input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+          <input type="date" value={to} onChange={(e) => change('to', e.target.value)} min={from || undefined} aria-label="Due to" />
         </label>
         <span className="spacer" />
-        <span className="list-totals">
-          {pluralize(orders.length, 'order')} · {money(totals.total)} · <em>{money(totals.total - totals.paid)} due</em>
+        <span className="order-list-summary" aria-live="polite">
+          {loading ? 'Loading orders...' : error ? '' : `${pluralize(orders.length, 'order')} shown${overview && overview.orders > orders.length ? ` of ${overview.orders.toLocaleString('en-IN')}` : ''}`}
         </span>
       </div>
       <ErrorNote error={error} />
-      {!data && loading ? (
+      {loading ? (
         <Loading />
-      ) : orders.length === 0 ? (
+      ) : error ? null : orders.length === 0 ? (
         <div className="card">
           <EmptyState icon="receipt" title="No orders match" text="Try another filter or date range." />
         </div>
@@ -376,16 +367,26 @@ function OrdersList({ search }) {
           </table>
         </div>
       )}
+      {!loading && !error && overview?.orders > orders.length && <p className="order-list-limit">Showing the most recent {orders.length.toLocaleString('en-IN')} of {overview.orders.toLocaleString('en-IN')} matching orders. Narrow your search or due dates to see the remaining orders. The overview includes every match.</p>}
     </>
   );
 }
 
 export default function Orders() {
-  const { newOrder } = useApp();
+  const { newOrder, version } = useApp();
   const [view, setView] = useLocalChoice('cm.orders.view', 'board');
   const [q, setQ] = useState('');
   const search = useDebounced(q);
-
+  const [filters, setFilters] = useState({ ...EMPTY_ORDER_FILTERS });
+  const listView = view === 'list';
+  const applied = listView ? filters : EMPTY_ORDER_FILTERS;
+  const overviewQuery = query(orderListParams(search, applied));
+  const overview = useData((signal) => api.get(`/orders/summary${overviewQuery}`, { signal }), [overviewQuery, version]);
+  const chooseOverview = (status, payment) => {
+    setFilters((current) => ({ ...(listView ? current : EMPTY_ORDER_FILTERS), status, payment }));
+    setView('list');
+  };
+  const clearFilters = () => { setQ(''); setFilters({ ...EMPTY_ORDER_FILTERS }); };
   return (
     <div className="page orders-page">
       <PageHeader title="Orders" subtitle="Track every cake from confirmation to delivery.">
@@ -393,6 +394,8 @@ export default function Orders() {
           New order
         </Button>
       </PageHeader>
+
+      <OrderOverview {...overview} filtered={Boolean(search || Object.values(applied).some(Boolean))} listView={listView} filters={applied} onChoose={chooseOverview} onClear={clearFilters} />
 
       <div className="toolbar">
         <SearchBox value={q} onChange={setQ} placeholder="Search order no, customer, cake or message" />
@@ -412,7 +415,7 @@ export default function Orders() {
       {view === 'board' && <OrdersBoard search={search} />}
       {view === 'register' && <OrderRegister search={search} />}
       {view === 'calendar' && <OrdersCalendar search={search} />}
-      {view === 'list' && <OrdersList search={search} />}
+      {view === 'list' && <OrdersList search={search} filters={filters} setFilters={setFilters} overview={!overview.loading && !overview.error ? overview.data?.summary : null} />}
     </div>
   );
 }

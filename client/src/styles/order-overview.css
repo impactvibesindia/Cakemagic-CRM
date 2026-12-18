@@ -1,0 +1,58 @@
+.order-overview { min-width: 0; }
+.order-overview-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
+.order-overview-heading > div { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 12px; }
+.order-overview-heading h2 { font-size: 14px; font-weight: 600; }
+.order-overview-heading > div > span,
+.order-overview-hint,
+.order-overview-updating { font-size: 12px; color: var(--muted); }
+.order-overview-hint,
+.order-overview-updating { display: inline-flex; align-items: center; gap: 6px; }
+.order-overview-updating .spinner { width: 12px; height: 12px; }
+.order-overview-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.order-metric { --metric: var(--brand); --metric-soft: var(--brand-soft); display: flex; flex-direction: column; align-items: stretch; min-width: 0; padding: 17px 18px 15px; border: 1px solid var(--border-2); border-radius: 12px; background: var(--surface); text-align: left; box-shadow: var(--shadow-sm); transition: border-color .15s, box-shadow .15s; }
+.order-metric-amber { --metric: var(--warning); --metric-soft: var(--warning-soft); }
+.order-metric-green { --metric: var(--success); --metric-soft: var(--success-soft); }
+.order-metric-red { --metric: var(--danger); --metric-soft: var(--danger-soft); }
+.order-metric:not(:disabled):hover { border-color: var(--metric); box-shadow: var(--shadow); }
+.order-metric.selected { border-color: var(--metric); box-shadow: inset 0 0 0 1px var(--metric); }
+.order-metric:disabled { cursor: default; opacity: 1; }
+.order-metric-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--ink-2); font-size: 12.5px; font-weight: 500; }
+.order-metric-icon { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 10px; color: var(--metric); background: var(--metric-soft); }
+.order-metric-value { display: block; margin: 5px 0 6px; font-size: clamp(24px, 2.2vw, 32px); font-weight: 650; line-height: 1.2; letter-spacing: -.035em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.order-metric-red .order-metric-value { color: var(--danger); }
+.order-metric-value.is-loading { color: var(--border-2); }
+.order-metric-note { margin-top: auto; color: var(--muted); font-size: 11.5px; line-height: 1.5; }
+.order-overview-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 20px; padding: 12px 16px; margin-top: 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface-2); font-size: 12px; color: var(--muted); }
+.order-overview-money,
+.order-overview-flags { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 22px; }
+.order-overview-money > span,
+.order-overview-flags > span { display: inline-flex; align-items: center; gap: 7px; }
+.order-overview-money strong { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.order-overview-money .order-collected,
+.order-overview-money .order-collected strong { color: var(--success); }
+.order-overview-flags i { width: 6px; height: 6px; border-radius: 50%; background: var(--border-2); }
+.order-overview-flags .has-overdue { color: var(--danger); }
+.order-overview-flags .has-overdue i { background: var(--danger); }
+.order-overview-note { margin: 6px 2px 0; font-size: 11px; color: var(--muted); }
+.order-overview-error { display: flex; align-items: center; gap: 10px; padding: 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--danger); }
+.order-overview-error > span { flex: 1; }
+.orders-page .order-list-summary { color: var(--muted); font-size: 12px; }
+.orders-page .order-list-limit { margin-top: 10px; color: var(--muted); font-size: 12px; }
+@media (max-width: 1200px) {
+  .order-overview-cards { gap: 10px; }
+  .order-metric { padding: 14px; }
+  .order-metric-top { font-size: 12px; }
+  .order-metric-icon { width: 29px; height: 29px; }
+}
+@media (max-width: 1050px) {
+  .order-overview-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 520px) {
+  .order-overview-hint { display: none; }
+  .order-metric { padding: 12px; }
+  .order-metric-top { align-items: flex-start; font-size: 11.5px; }
+  .order-metric-value { font-size: 25px; }
+  .order-metric-note { font-size: 11px; }
+  .order-overview-money { gap: 8px 16px; }
+  .order-overview-footer { padding: 11px 12px; }
+}

@@ -1,9 +1,12 @@
 import { Router } from 'express';
 import mongoose from 'mongoose';
 import { CAKE_SHAPES, LEAD_SOURCES, OCCASIONS, ORDER_STATUSES, PAYMENT_METHODS } from '../constants.js';
-import { assertId, httpError, phoneKey, searchRegex } from '../lib/http.js';
+import { assertId, httpError, phoneKey } from '../lib/http.js';
 import { compact, dateValue, idValue, numberValue, oneOf, textValue } from '../lib/input.js';
-import { followStatus, orderAction, productionPanel } from '../lib/orderFlow.js';
+import { availableOrderActions, followStatus, orderAction, productionPanel } from '../lib/orderFlow.js';
+import { previousOrderStages, returnOrderStage } from '../lib/orderRollback.js';
+import { orderFilters } from '../lib/orderFilters.js';
+import { EMPTY_ORDER_SUMMARY, orderSummaryPipeline } from '../lib/orderSummary.js';
 import { requestPayment } from '../lib/payments.js';
 import { checkOrderMessage, orderMessagesOn, tellCustomer } from '../lib/orderMessage.js';
 import { reachLead, reachOrder } from '../lib/progress.js';
@@ -107,35 +110,16 @@ router.get('/views', async (req, res) => {
   res.json({ counts });
 });
 
+router.get('/summary', async (req, res) => {
+  const [summary] = await Order.aggregate(orderSummaryPipeline(orderFilters(req.query)));
+  res.set('Cache-Control', 'no-store').json({ summary: summary || { ...EMPTY_ORDER_SUMMARY } });
+});
+
 router.get('/', async (req, res) => {
-  const filter = {};
-  const rx = searchRegex(req.query.q);
-  if (rx) {
-    filter.$or = [
-      { orderNo: rx },
-      { customerName: rx },
-      { phone: rx },
-      { 'items.name': rx },
-      { 'items.flavour': rx },
-      { 'items.cakeType': rx },
-      { 'items.cakeCategory': rx },
-      { 'items.messageOnCake': rx },
-    ];
-  }
-  if (req.query.status) {
-    const statuses = String(req.query.status).split(',').filter((s) => ORDER_STATUSES.includes(s));
-    if (statuses.length) filter.status = { $in: statuses };
-  }
-  if (req.query.payment && ['unpaid', 'partial', 'paid'].includes(req.query.payment)) {
-    filter.paymentStatus = req.query.payment;
-  }
-  if (req.query.customer && mongoose.isValidObjectId(req.query.customer)) filter.customer = req.query.customer;
-  const from = dateValue(req.query.from || undefined, 'From');
-  const to = dateValue(req.query.to || undefined, 'To');
-  if (from || to) filter.dueAt = compact({ $gte: from || undefined, $lt: to || undefined });
+  const filter = orderFilters(req.query);
 
   const view = Object.hasOwn(VIEWS, String(req.query.view || '')) ? String(req.query.view) : '';
-  if (view) filter.$and = [VIEWS[view]];
+  if (view) filter.$and = [...(filter.$and || []), VIEWS[view]];
   if (req.query.mine === 'chef') filter.chef = req.user._id;
   if (req.query.mine === 'delivery') filter.deliveryPerson = req.user._id;
 
@@ -157,7 +141,7 @@ router.get('/:id', async (req, res) => {
     .populate('deliveryPerson', 'name phone')
     .populate('salesperson', 'name phone');
   if (!order) throw httpError(404, 'That order was not found.');
-  res.json({ order });
+  res.json({ order, orderActions: availableOrderActions(req.user, order), previousStages: req.user.role === 'admin' ? previousOrderStages(order) : [] });
 });
 
 router.post('/', async (req, res) => {
@@ -281,6 +265,9 @@ router.post('/:id/payments', async (req, res) => {
 });
 
 // Kitchen, counter and delivery steps (lib/orderFlow.js checks who may do which).
+router.post('/:id/previous-stage', requireAdmin, async (req, res) => {
+  res.json({ order: await returnOrderStage(assertId(req.params.id, 'order'), req.body || {}, req.user) });
+});
 router.post('/:id/action', async (req, res) => {
   assertId(req.params.id, 'order');
   res.json({ order: await orderAction(req.params.id, String(req.body?.action || ''), { user: req.user, body: req.body || {} }) });

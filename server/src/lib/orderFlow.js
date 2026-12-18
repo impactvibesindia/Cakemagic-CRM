@@ -38,6 +38,23 @@ export function mayDo(user, jobs) {
   return user.jobs.some((job) => jobs.includes(job));
 }
 
+const CHEF_WORK = ['review_voice', 'start_preparing', 'start_decoration', 'send_quality', 'packed', 'ready'];
+const DELIVERY_WORK = ['dispatch', 'arrived', 'hand_over'];
+const samePerson = (person, user) => Boolean(person && user?._id && String(person._id || person) === String(user._id));
+export function mayWorkOrder(user, order, action) {
+  const rule = ORDER_ACTIONS[action];
+  return Boolean(rule && (mayDo(user, rule.jobs)
+    || CHEF_WORK.includes(action) && samePerson(order.chef, user)
+    || order.fulfilment === 'delivery' && DELIVERY_WORK.includes(action) && samePerson(order.deliveryPerson, user)));
+}
+
+// Send the same permissions that the action endpoint enforces to the order drawer.
+export function availableOrderActions(user, order) {
+  if (['placed', 'cancelled'].includes(order.status)) return [];
+  return Object.entries(ORDER_ACTIONS).filter(([action, rule]) => mayWorkOrder(user, order, action)
+    && rule.from.includes(stageOf(order)) && (!rule.only || order.fulfilment === rule.only)).map(([action]) => action);
+}
+
 async function person(id, what) {
   const user = id ? await User.findOne({ _id: id, active: true }).select('name phone jobs').lean().catch(() => null) : null;
   if (!user) throw httpError(400, `Pick the ${what}.`);
@@ -47,9 +64,9 @@ async function person(id, what) {
 export async function orderAction(id, action, { user, body = {} }) {
   const rule = ORDER_ACTIONS[action];
   if (!rule) throw httpError(400, 'That step is not known.');
-  if (!mayDo(user, rule.jobs)) throw httpError(403, 'Your job does not include this step. Ask an admin to change it under Team.');
   const order = await Order.findById(id);
   if (!order) throw httpError(404, 'That order was not found.');
+  if (!mayWorkOrder(user, order, action)) throw httpError(403, 'This step needs the matching Team job or assignment on this order. Ask an admin to check your assignment.');
   if (order.status === 'cancelled') throw httpError(409, 'This order was cancelled.');
   if (order.status === 'placed') throw httpError(409, 'Accept the order first.');
   if (rule.only && order.fulfilment !== rule.only) throw httpError(409, `This is a ${order.fulfilment} order.`);

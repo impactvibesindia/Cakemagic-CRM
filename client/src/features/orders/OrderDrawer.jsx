@@ -4,7 +4,7 @@ import { Icon } from '../../components/Icon.jsx';
 import { Button, Drawer, ErrorNote, LinkButton, Loading, OrderStatusPill, PaymentPill } from '../../components/ui.jsx';
 import { api } from '../../lib/api.js';
 import { useApp } from '../../lib/appContext.js';
-import { nextOrderStatus, nextStepAction, OCCASIONS, ORDER_STATUS, orderFlow, orderStepLabel, PAYMENT_METHODS, SOURCES } from '../../lib/constants.js';
+import { nextOrderStatus, nextStepAction, OCCASIONS, ORDER_STATUS, ORDER_STAGES, orderFlow, orderStage, orderStepLabel, PAYMENT_METHODS, SOURCES } from '../../lib/constants.js';
 import { dueLabel, formatDate, formatTime, itemSpecs, itemSummary, telLink, timeAgo, whatsappLink } from '../../lib/format.js';
 import { useData } from '../../lib/hooks.js';
 import { OrderMessage } from './OrderMessage.jsx';
@@ -124,6 +124,20 @@ export default function OrderDrawer({ id }) {
       toast(message || `Moved to ${orderStepLabel(order, status)}`);
       refresh();
     });
+
+  const returnStage = async (stage) => {
+    if (!isAdmin || !data?.previousStages?.some((step) => step.key === stage)) return;
+    const ok = await confirm({
+      title: `Return ${order.orderNo} to ${ORDER_STAGES[stage].label}?`,
+      message: 'Later kitchen and delivery steps will need to be completed again. Recorded payments and assigned people stay saved.',
+      confirmLabel: 'Return to this stage',
+    });
+    if (ok) await run('status', async () => {
+      await api.post(`/orders/${id}/previous-stage`, { stage, expectedStage: orderStage(order) });
+      toast(`Returned to ${ORDER_STAGES[stage].label}`);
+      refresh();
+    });
+  };
 
   const addPayment = (e) => {
     e.preventDefault();
@@ -257,7 +271,12 @@ export default function OrderDrawer({ id }) {
                 const state = i < stepIndex ? 'done' : i === stepIndex ? 'current' : 'todo';
                 return (
                   <li key={key} className={state} style={{ '--step': info.color }}>
-                    <button type="button" onClick={() => key !== order.status && setStatus(key)} disabled={Boolean(busy)} title={info.pun}>
+                    <button type="button" onClick={() => {
+                      if (key === order.status) return;
+                      const earlier = { accepted: 'confirmed', preparing: 'in_preparation', ready: 'ready' }[key];
+                      if (i < stepIndex && isAdmin && earlier) void returnStage(earlier);
+                      else void setStatus(key);
+                    }} disabled={Boolean(busy)} title={i < stepIndex && isAdmin ? `Return to ${orderStepLabel(order, key)}` : orderStepLabel(order, key)}>
                       <span className="progress-icon">
                         <Icon name={state === 'done' ? 'check' : info.icon} size={17} />
                       </span>
@@ -283,7 +302,7 @@ export default function OrderDrawer({ id }) {
           </div>
         )}
 
-        {!cancelled && !isNew && <ProductionPanel order={order} balance={balance} />}
+        {!cancelled && !isNew && <ProductionPanel order={order} balance={balance} orderActions={data.orderActions} previousStages={data.previousStages} onReturnStage={returnStage} returnBusy={busy === 'status'} />}
 
         <div className="contact-actions">
           <LinkButton href={wa} icon="whatsapp" iconColor="#1fa855">
