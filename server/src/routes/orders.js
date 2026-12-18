@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { readOrderAttachments } from '../lib/orderAttachments.js';
 import mongoose from 'mongoose';
 import { CAKE_SHAPES, LEAD_SOURCES, OCCASIONS, ORDER_STATUSES, PAYMENT_METHODS } from '../constants.js';
 import { assertId, httpError, phoneKey } from '../lib/http.js';
@@ -56,6 +57,7 @@ function orderInput(body = {}) {
     deliveryCharge: zeroIfBlank(numberValue(body.deliveryCharge, 'Delivery charge', { max: 100000 })),
     discount: zeroIfBlank(numberValue(body.discount, 'Discount', { max: 10000000 })),
     designNotes: textValue(body.designNotes),
+    remarks: textValue(body.remarks),
     referenceImage: textValue(body.referenceImage),
     source: oneOf(body.source, [...LEAD_SOURCES, 'other'], 'Source'),
   });
@@ -146,6 +148,7 @@ router.get('/:id', async (req, res) => {
 
 router.post('/', async (req, res) => {
   const data = orderInput(req.body);
+  data.customerAttachments = await readOrderAttachments(req.body.customerAttachments);
   if (!data.items) throw httpError(400, 'Add at least one cake to the order.');
   if (!data.dueAt) throw httpError(400, 'Pick when the order is due.');
 
@@ -216,6 +219,8 @@ router.patch('/:id', async (req, res) => {
   const order = await Order.findById(assertId(req.params.id, 'order'));
   if (!order) throw httpError(404, 'That order was not found.');
   const data = orderInput(req.body);
+  const attachments = await readOrderAttachments(req.body.customerAttachments, order.customerAttachments);
+  if (attachments !== undefined) data.customerAttachments = attachments;
   if (data.dueAt === null) throw httpError(400, 'Pick when the order is due.');
 
   if (req.body.customer && String(req.body.customer) !== String(order.customer)) {

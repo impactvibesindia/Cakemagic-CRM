@@ -47,9 +47,10 @@ export function OrderMessage({ order }) {
       <div>
         <strong>{info ? WORDS[info.state] : 'The order details were not sent to the customer on WhatsApp'}</strong>
         {bad && info.note && <span>{info.note}</span>}
+        {info?.mediaNote && <span>{info.mediaNote}</span>}
         {info && !bad && <span>{timeAgo(info.at)}</span>}
       </div>
-      {on && (bad || !info) && order.status !== 'cancelled' && (
+      {on && (bad || !info || (info.state !== 'waiting' && (order.customerAttachments?.length > 0 || order.remarks))) && order.status !== 'cancelled' && (
         <Button variant="secondary" size="sm" busy={busy} onClick={send}>
           {info ? 'Send again' : 'Send now'}
         </Button>

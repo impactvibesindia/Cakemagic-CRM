@@ -81,6 +81,8 @@ export function orderMessage(order, settings) {
     text: text.slice(0, 1024),
     link: `${String(settings.bot?.websiteUrl || '').replace(/\/+$/, '')}/order/${page}`,
     link_end: page,
+    remarks: order.remarks || '',
+    attachments: (order.customerAttachments || []).map(file => ({ file: String(file.file), kind: file.kind, fileName: file.fileName })),
   };
 }
 
@@ -103,6 +105,6 @@ export async function checkOrderMessage(order) {
   const known = order.whatsapp;
   if (!known?.message || !['sent', 'delivered'].includes(known.state) || !settings.bot?.connectedAt || !settings.bot.callbackUrl) return known;
   const answer = await sendSigned(settings.bot.callbackUrl.replace(/\/events$/, '/order-message'), { key: settings.botKey, body: { message: known.message } });
-  if (answer.state && answer.state !== known.state) await noteOrderMessage(order._id, { ...answer, message: known.message });
+  if (answer.state && answer.state !== known.state) await noteOrderMessage(order._id, { ...answer, message: known.message, mediaNote: known.mediaNote });
   return (await Order.findById(order._id).select('whatsapp').lean())?.whatsapp;
 }

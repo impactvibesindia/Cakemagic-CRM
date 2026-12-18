@@ -74,6 +74,8 @@ const orderSchema = new mongoose.Schema(
       },
     ],
     designNotes: { type: String, trim: true, maxlength: 2000 },
+    remarks: { type: String, trim: true, maxlength: 2000 },
+    customerAttachments: [{ file: { type: ObjectId, ref: 'MediaFile', required: true }, kind: { type: String, enum: ['image', 'audio'] }, fileName: String, mimeType: String, at: Date, _id: false }],
     referenceImage: {
       type: String,
       trim: true,
@@ -120,6 +122,7 @@ const orderSchema = new mongoose.Schema(
       at: Date,
       note: { type: String, maxlength: 300 },
       message: { type: String, maxlength: 40 },
+      mediaNote: { type: String, maxlength: 300 },
     },
   },
   { timestamps: true, minimize: false }

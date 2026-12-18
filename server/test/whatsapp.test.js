@@ -554,6 +554,37 @@ test('manual orders automatically send details to new and existing customers, wi
   }
 });
 
+test('manual remarks and uploads persist, reach WhatsApp, and have scoped customer links', async () => {
+  const photo = (await staff('POST', '/media', { base64: PNG, mimeType: 'image/png', fileName: 'reference.png' })).file;
+  const voice = (await staff('POST', '/media', { base64: Buffer.from('test audio').toString('base64'), mimeType: 'audio/webm;codecs=opus', fileName: 'remark.webm' })).file;
+  const { order } = await manualOrder({ remarks: 'No nuts, light pink cream', designNotes: 'Private kitchen note', customerAttachments: [{ file: photo._id }, { file: voice._id }] });
+  assert.equal(order.customerAttachments.length, 2);
+  const event = await until(() => placedEvents().find(e => e.order === order._id), 'attachment event');
+  assert.equal(event.data.remarks, 'No nuts, light pink cream');
+  assert.deepEqual(event.data.attachments.map(f => f.file), [photo._id, voice._id]);
+  assert.ok(!JSON.stringify(event.data).includes('Private kitchen note'));
+  const read = () => fetch(`${API}/api/public/orders/${order.orderNo}?phone=9811122300`).then(r => r.json());
+  const visible = (await read()).order;
+  assert.equal(visible.remarks, order.remarks);
+  assert.equal(visible.designNotes, undefined);
+  const url = visible.customerAttachments[0].url;
+  assert.equal((await fetch(`${API}${url}`)).status, 200);
+  assert.equal((await fetch(`${API}${url}&token=bad`)).status, 403);
+  assert.equal((await fetch(`${API}/api/public/order-media/${order._id}/${photo._id}`)).status, 403);
+  assert.equal((await fetch(`${API}${url.replace(photo._id, voice._id)}`)).status, 403);
+  const partial = await fetch(`${API}${visible.customerAttachments[1].url}`, { headers: { Range: 'bytes=0-3' } });
+  assert.equal(partial.status, 206); assert.equal(await partial.text(), 'test');
+  const updated = (await staff('PATCH', `/orders/${order._id}`, { remarks: 'Updated remark' })).order;
+  assert.equal(updated.customerAttachments.length, 2, 'an unrelated edit keeps uploaded files');
+  await staff('PATCH', `/orders/${order._id}`, { customerAttachments: [] });
+  assert.equal((await fetch(`${API}${url}`)).status, 404, 'removed files lose public access');
+  for (const customerAttachments of [[{ file: 'bad' }], [{ file: 'f'.repeat(24) }], [{ file: photo._id }, { file: photo._id }]]) {
+    await staff('PATCH', `/orders/${order._id}`, { customerAttachments }, { expect: 400 });
+  }
+  const pdf = (await staff('POST', '/media', { base64: Buffer.from('%PDF-test').toString('base64'), mimeType: 'application/pdf', fileName: 'private.pdf' })).file;
+  await staff('PATCH', `/orders/${order._id}`, { customerAttachments: [{ file: pdf._id }] }, { expect: 400 });
+});
+
 test('manual orders survive a WhatsApp outage and send their queued confirmation after recovery', async () => {
   hookDown = true;
   try {

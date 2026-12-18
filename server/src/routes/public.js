@@ -1,4 +1,6 @@
 import { Router } from 'express';
+import { serveOrderMedia, validOrderMediaToken } from '../lib/orderAttachments.js';
+import { MediaFile } from '../models/MediaFile.js';
 import mongoose from 'mongoose';
 import { LEAD_SOURCES, OCCASIONS } from '../constants.js';
 import { httpError, phoneKey } from '../lib/http.js';
@@ -22,6 +24,14 @@ import { ensureSettings } from '../models/Setting.js';
 
 // The public enquiry form. No login: customers reach it from Instagram, Facebook, WhatsApp or the website.
 const router = Router();
+router.get('/order-media/:order/:file', async (req, res) => {
+  const { order, file } = req.params;
+  if (!validOrderMediaToken(order, file, req.query.expires, req.query.token)) throw httpError(403, 'This file link has expired. Reopen your order page.');
+  if (!(await Order.exists({ _id: order, 'customerAttachments.file': file }))) throw httpError(404, 'This attachment is no longer on the order.');
+  const saved = await MediaFile.findById(file).select('+data');
+  if (!saved) throw httpError(404, 'Attachment not found.');
+  serveOrderMedia(req, res, saved);
+});
 const limiter = createLimiter({ max: 8, windowMs: 10 * 60 * 1000 });
 
 const CHANNEL_LABEL = {

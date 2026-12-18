@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { CustomerAttachments } from './OrderAttachments.jsx';
 import { Icon } from '../../components/Icon.jsx';
 import { Button, Pill } from '../../components/ui.jsx';
 import { api } from '../../lib/api.js';
@@ -203,6 +204,7 @@ export function OrderExtras({ order }) {
         </dl>
       )}
       {(leadId || order.images?.length > 0 || order.voiceNotes?.length > 0) && <FilesPanel images={order.images} voiceNotes={order.voiceNotes} onAdd={add} busy={busy === 'file'} />}
+      <CustomerAttachments remarks={order.remarks} attachments={order.customerAttachments} />
       {order.feedback?.rating && (
         <section className="work-card">
           <header className="work-head">

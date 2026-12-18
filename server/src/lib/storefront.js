@@ -3,6 +3,7 @@
 import { CAKE_SHAPES } from '../constants.js';
 import { ABOVE_KG, MAX_KG, cakeInfo, cakePrice, checkChoices, extraPerKg, kgLabel, sizeAt, weightAllowed } from './cakeOptions.js';
 import { httpError } from './http.js';
+import { orderMediaUrl } from './orderAttachments.js';
 
 const round = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
@@ -154,6 +155,8 @@ export function publicOrder(order) {
     dueAt: order.dueAt,
     createdAt: order.createdAt,
     customerName: order.customerName,
+    remarks: order.remarks || '',
+    customerAttachments: (order.customerAttachments || []).map(file => ({ kind: file.kind, fileName: file.fileName, url: orderMediaUrl(order._id, file.file) })),
     address: order.address || '',
     items: order.items.map((i) => ({
       name: i.name,

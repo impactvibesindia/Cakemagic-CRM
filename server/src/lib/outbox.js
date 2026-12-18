@@ -82,8 +82,9 @@ export async function queueOrderMessage(order, data) {
 }
 
 /** Keeps how that message went on the order, where the team sees it. */
-export async function noteOrderMessage(id, { state, note, message } = {}) {
+export async function noteOrderMessage(id, { state, note, message, mediaNote } = {}) {
   const whatsapp = { state, at: new Date(), ...(note ? { note: String(note).slice(0, 300) } : {}), ...(message ? { message: String(message).slice(0, 40) } : {}) };
+  if (mediaNote) whatsapp.mediaNote = String(mediaNote).slice(0, 300);
   await Order.updateOne({ _id: id }, { $set: { whatsapp } });
   broadcast('order', { id: String(id), reached: [] });
 }

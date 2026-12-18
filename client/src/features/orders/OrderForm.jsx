@@ -9,6 +9,7 @@ import { OCCASIONS, PAYMENT_METHODS, SHAPES, SOURCE_KEYS, SOURCES } from '../../
 import { addDays, combineLocal, localDateInput, localTimeInput } from '../../lib/format.js';
 import { useFlavourOptions } from '../leads/LeadForm.jsx';
 import CustomerPicker from './CustomerPicker.jsx';
+import OrderAttachments from './OrderAttachments.jsx';
 
 const TIME_SLOTS = ['10:00', '12:00', '15:00', '17:00', '19:00', '21:00'];
 let itemKey = 0;
@@ -273,12 +274,15 @@ export default function OrderForm({ initial = {}, editing, onClose, onSaved }) {
     deliveryCharge: initial.deliveryCharge ?? '',
     discount: initial.discount ?? '',
     designNotes: initial.designNotes || '',
+    remarks: initial.remarks || '',
     referenceImage: initial.referenceImage || '',
     source: initial.source || initial.customer?.source || 'other',
     advance: '',
     advanceMethod: 'upi',
   });
   const [busy, setBusy] = useState(false);
+  const [attachments, setAttachments] = useState(initial.customerAttachments || []);
+  const [mediaBusy, setMediaBusy] = useState(false);
   const [error, setError] = useState(null);
 
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e?.target ? e.target.value : e }));
@@ -305,6 +309,7 @@ export default function OrderForm({ initial = {}, editing, onClose, onSaved }) {
 
   async function submit(e) {
     e.preventDefault();
+    if (busy || mediaBusy) return;
     setError(null);
     if (!customer && !(mode === 'new' && fresh.name.trim())) {
       setError(new Error('Pick a customer, or add a new one.'));
@@ -343,6 +348,8 @@ export default function OrderForm({ initial = {}, editing, onClose, onSaved }) {
       deliveryCharge: form.fulfilment === 'delivery' ? form.deliveryCharge : 0,
       discount: form.discount,
       designNotes: form.designNotes,
+      remarks: form.remarks,
+      customerAttachments: attachments.map(({ file }) => ({ file })),
       referenceImage: form.referenceImage,
       source: form.source,
     };
@@ -379,7 +386,7 @@ export default function OrderForm({ initial = {}, editing, onClose, onSaved }) {
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" form="order-form" icon="check" busy={busy}>
+          <Button type="submit" form="order-form" icon="check" busy={busy} disabled={mediaBusy}>
             {editing ? 'Save order' : 'Place order'}
           </Button>
         </>
@@ -486,12 +493,13 @@ export default function OrderForm({ initial = {}, editing, onClose, onSaved }) {
             <span className="step-no">4</span> Design
           </h4>
           <div className="form-grid">
-            <Field label="Design notes" wide>
+            <Field label="Design notes (internal)" wide>
               <textarea rows={3} value={form.designNotes} onChange={set('designNotes')} maxLength={2000} placeholder="Colours, toppers, theme, how to write the name…" />
             </Field>
             <Field label="Reference picture link" wide hint="Paste a link to the photo the customer shared (Instagram post, Google Drive…)">
               <input type="url" value={form.referenceImage} onChange={set('referenceImage')} maxLength={1000} placeholder="https://" />
             </Field>
+            <OrderAttachments remarks={form.remarks} onRemarks={set('remarks')} attachments={attachments} onChange={setAttachments} onBusy={setMediaBusy} disabled={busy} />
           </div>
         </div>
 
