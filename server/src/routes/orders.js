@@ -190,6 +190,9 @@ router.post('/', async (req, res) => {
   if (order.amountPaid > order.total) throw httpError(400, 'The advance is more than the order total.');
   await order.save();
 
+  // Use the same durable confirmation queue as website checkout, after the order is saved.
+  if (await tellCustomer(order)) order.whatsapp = { state: 'waiting' };
+
   if (lead) {
     lead.order = order._id;
     lead.customer = customer._id;

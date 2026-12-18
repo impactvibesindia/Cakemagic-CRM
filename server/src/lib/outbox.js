@@ -72,7 +72,7 @@ export async function startFlow(start, { phone, lead, order, data = {} }) {
   setTimeout(() => void deliver(), 40);
 }
 
-/** Sends a website order to the customer who placed it (lib/orderMessage.js has the words). */
+/** Sends an order to its customer (lib/orderMessage.js has the words). */
 export async function queueOrderMessage(order, data) {
   // Sent again while an earlier one still waits: only the new one goes.
   await Outbox.deleteMany({ order: order._id, event: 'order.placed', status: 'pending' });

@@ -13,7 +13,7 @@ const WORDS = {
   not_sent: 'The order details did not reach the customer on WhatsApp',
 };
 
-// Website orders: whether the customer got their order on WhatsApp, and sending it again.
+// Whether the customer got their order on WhatsApp, and sending it again.
 export function OrderMessage({ order }) {
   const { settings, toast, refresh } = useApp();
   const [busy, setBusy] = useState(false);
@@ -25,7 +25,7 @@ export function OrderMessage({ order }) {
     if (['sent', 'delivered'].includes(info?.state)) api.get(`/orders/${order._id}/whatsapp`).catch(() => {});
   }, [order._id, info?.state]);
 
-  if (order.source !== 'website' || (!info && (!on || order.status === 'cancelled' || order.status === 'delivered'))) return null;
+  if (order.isDemo || !order.phone || (!info && (!on || order.status === 'cancelled' || order.status === 'delivered'))) return null;
   const bad = info?.state === 'not_sent';
 
   const send = async () => {

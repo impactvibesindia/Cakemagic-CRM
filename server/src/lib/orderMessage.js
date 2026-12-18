@@ -6,7 +6,7 @@ import { rupees } from './quotes.js';
 import { clock, niceDate, niceTime } from './slots.js';
 import { shapeText } from './storefront.js';
 
-// The order a customer placed on the website, sent to their phone on WhatsApp with a link to the order's
+// A website or staff-created order, sent to the customer's phone on WhatsApp with a link to the order's
 // page. The words are put together here from the saved order; the WhatsApp platform sends them.
 
 const short = (value, max) => {
@@ -14,7 +14,7 @@ const short = (value, max) => {
   return said.length > max ? `${said.slice(0, max - 1).trimEnd()}…` : said;
 };
 
-/** Whether website orders are sent to their customers: connected, switched on, and the website is known. */
+/** Whether order details are sent to customers: connected, switched on, and the website is known. */
 export const orderMessagesOn = (settings) => Boolean(settings.bot?.connectedAt && settings.bot.callbackUrl && settings.bot.websiteUrl && settings.bot.orderMessages !== false);
 
 // What the customer chose for one cake, for example "Red Velvet, 500 g, Eggless, Heart shape".
@@ -58,7 +58,7 @@ export function orderMessage(order, settings) {
   ].filter(Boolean);
   const write = (cakes, more) =>
     [
-      `Hi ${short(order.customerName, 40) || 'there'}, thank you for your order with ${settings.bakeryName || 'Cake Magic'}! We have received it and will confirm it soon.`,
+      `Hi ${short(order.customerName, 40) || 'there'}, thank you for your order with ${settings.bakeryName || 'Cake Magic'}! ${order.status === 'accepted' ? 'Your order is confirmed.' : 'We have received it and will confirm it soon.'}`,
       `*Order ID: ${order.orderNo}*`,
       ...cakes,
       more ? `+ ${more} more ${more === 1 ? 'item' : 'items'} on your order page` : '',

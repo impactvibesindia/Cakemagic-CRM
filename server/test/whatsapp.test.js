@@ -524,6 +524,78 @@ async function orderOnline(more = {}) {
 const placedEvents = () => events.filter((e) => e.event === 'order.placed');
 const saved = (orderNo) => db.collection('orders').findOne({ orderNo });
 
+const manualOrder = (more = {}) => staff('POST', '/orders', {
+  newCustomer: { name: 'Manual customer', phone: '9811122300' },
+  items: [{ name: 'Custom birthday cake', flavour: 'Chocolate', weightKg: 1, quantity: 1, unitPrice: 900, messageOnCake: 'Happy Birthday' }],
+  dueAt: `${soon()}T12:00:00+05:30`,
+  fulfilment: 'pickup',
+  source: 'walk-in',
+  advance: 200,
+  ...more,
+});
+
+test('manual orders automatically send details to new and existing customers, without resending on edits', async () => {
+  await staff('PATCH', '/settings', { bot: { websiteUrl: 'https://shop.example/', orderMessages: true } });
+  for (const existing of [false, true]) {
+    const { order } = await manualOrder(existing ? { customer: String((await db.collection('customers').findOne({ phoneKey: '9811122300' }))._id) } : {});
+    assert.equal(order.whatsapp.state, 'waiting');
+    const event = await until(() => placedEvents().find((e) => e.order === order._id), 'the manual confirmation');
+    assert.equal(event.phone, '919811122300');
+    assert.equal(event.data.order_id, order.orderNo);
+    assert.equal(event.data.link, `https://shop.example/order/${order.orderNo}?phone=9811122300`);
+    assert.match(event.data.text, /Your order is confirmed/);
+    assert.match(event.data.text, /Custom birthday cake/);
+    assert.match(event.data.payment, /700 to pay at pickup/);
+    await until(async () => (await saved(order.orderNo)).whatsapp.state === 'sent', 'the manual message status');
+    const publicOrder = await fetch(`${API}/api/public/orders/${order.orderNo}?phone=9811122300`).then((r) => r.json());
+    assert.equal(publicOrder.order.orderNo, order.orderNo);
+    await staff('PATCH', `/orders/${order._id}`, { designNotes: 'Updated kitchen note' });
+    assert.equal(await db.collection('outboxes').countDocuments({ order: new mongoose.Types.ObjectId(order._id), event: 'order.placed' }), 1);
+  }
+});
+
+test('manual orders survive a WhatsApp outage and send their queued confirmation after recovery', async () => {
+  hookDown = true;
+  try {
+    const { order } = await manualOrder({ newCustomer: { name: 'Outage customer', phone: '9811122301' }, fulfilment: 'delivery', address: '12 Test Lane' });
+    const filter = { order: new mongoose.Types.ObjectId(order._id), event: 'order.placed' };
+    await until(() => db.collection('outboxes').findOne({ ...filter, status: 'pending', attempts: { $gte: 1 } }), 'the failed manual message attempt');
+    assert.equal((await saved(order.orderNo)).status, 'accepted');
+    hookDown = false;
+    await db.collection('outboxes').updateOne(filter, { $set: { nextAt: new Date() } });
+    await staff('POST', '/settings/bot-retry');
+    await until(async () => (await saved(order.orderNo)).whatsapp.state === 'sent', 'the recovered manual message', 20000);
+    assert.equal(placedEvents().filter((e) => e.order === order._id).length, 1);
+  } finally {
+    hookDown = false;
+  }
+});
+
+test('manual confirmations respect the off switch, missing phone and demo customers', async () => {
+  const assertQuiet = async (body) => {
+    const { order } = await manualOrder(body);
+    assert.ok(!order.whatsapp?.state);
+    assert.equal(await db.collection('outboxes').countDocuments({ order: new mongoose.Types.ObjectId(order._id), event: 'order.placed' }), 0);
+  };
+  await staff('PATCH', '/settings', { bot: { orderMessages: false } });
+  try {
+    await assertQuiet({});
+  } finally {
+    await staff('PATCH', '/settings', { bot: { orderMessages: true } });
+  }
+  await assertQuiet({ newCustomer: { name: 'No phone' } });
+  const demoId = new mongoose.Types.ObjectId();
+  await db.collection('customers').insertOne({ _id: demoId, name: 'Demo customer', phone: '9811122302', isDemo: true });
+  try {
+    await assertQuiet({ customer: String(demoId) });
+  } finally {
+    await db.collection('customers').deleteOne({ _id: demoId });
+  }
+  const count = await db.collection('outboxes').countDocuments({ event: 'order.placed' });
+  await staff('POST', '/orders', { newCustomer: { name: 'Invalid', phone: '9811122303' }, items: [] }, { expect: 400 });
+  assert.equal(await db.collection('outboxes').countDocuments({ event: 'order.placed' }), count);
+});
+
 test('a website order goes to its customer on WhatsApp with every detail and the link', async () => {
   await staff('PATCH', '/settings', { website: { accountsEnabled: false }, bot: { websiteUrl: 'https://shop.example/' } });
   const before = placedEvents().length;

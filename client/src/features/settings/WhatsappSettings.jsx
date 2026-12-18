@@ -121,7 +121,7 @@ function Connection() {
   );
 }
 
-// The order a customer places on the website, sent to their WhatsApp.
+// Website and staff-created orders sent to the customer's WhatsApp.
 function WebsiteOrders() {
   const { settings } = useApp();
   const { busy, error, save } = useSave();
@@ -137,13 +137,13 @@ function WebsiteOrders() {
   return (
     <Card
       title="Order details on WhatsApp"
-      subtitle="After a website order, the customer gets the cake, date, price and a link to the order."
-      action={<Toggle checked={on} label={on ? 'On' : 'Off'} onChange={(v) => !busy && save({ bot: { orderMessages: v } }, v ? 'Website orders are sent to customers' : 'Website orders are no longer sent')} />}
+      subtitle="After a website or manual CRM order, the customer gets the cake, date, price and a link to the order."
+      action={<Toggle checked={on} label={on ? 'On' : 'Off'} onChange={(v) => !busy && save({ bot: { orderMessages: v } }, v ? 'Order details are sent to customers' : 'Automatic order messages are off')} />}
     >
       {on && todo ? (
         <p className="work-alert">{todo}</p>
       ) : (
-        <p className="muted small">{on ? 'Ready. Open an order to see whether its message arrived.' : 'Customers get no message when they order on the website.'}</p>
+        <p className="muted small">{on ? 'Ready. Open an order to see whether its message arrived.' : 'Automatic messages are off for website and manual CRM orders.'}</p>
       )}
       <ErrorNote error={error} />
     </Card>
